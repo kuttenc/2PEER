@@ -4,6 +4,7 @@
   "use strict";
 
   var FUNCAO = (window.PEIXEIRO || {}).funcao || "";
+  var CORA_FUNCAO = (window.PEIXEIRO || {}).coraFuncao || "";
   var CHAVE_SESSAO = "peixeiro_sessao";
   var CHAVE_PULAR = "peixeiro_lote_pular";
   var CHAVE_FONTE = "peixeiro_lote_fonte";
@@ -242,6 +243,34 @@
     }).finally(function () { clearTimeout(prazo); });
   }
 
+  function chamarCora(acao, dados, segundos) {
+    if (!CORA_FUNCAO) return Promise.resolve({ ok: false, error: "Função Cora não configurada" });
+    var corpo = { action: acao };
+    Object.keys(dados || {}).forEach(function (chave) { corpo[chave] = dados[chave]; });
+    var controlador = new AbortController();
+    var prazo = setTimeout(function () { controlador.abort(); }, (segundos || 45) * 1000);
+    return fetch(CORA_FUNCAO, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: token() ? "Bearer " + token() : "" },
+      body: JSON.stringify(corpo),
+      signal: controlador.signal,
+    }).then(function (resposta) {
+      return resposta.json().catch(function () { return { ok: false, error: "Resposta inválida" }; })
+        .then(function (dadosResposta) {
+          dadosResposta.http_status = resposta.status;
+          return dadosResposta;
+        });
+    }).then(function (d) {
+      if (d && d.http_status === 401) {
+        guardarToken("");
+        mostrarLogin("A sessão expirou. Entre novamente.");
+      }
+      return d;
+    }).catch(function () {
+      return { ok: false, error: "Não foi possível falar com a integração Cora" };
+    }).finally(function () { clearTimeout(prazo); });
+  }
+
   // ------------------------------------------------------------------ login
 
   function mostrarLogin(erro) {
@@ -275,7 +304,7 @@
 
   // ------------------------------------------------------------------ rotas
 
-  var TELAS = ["inicio", "config", "avisos", "acessos", "fila", "recuperacao", "clientes", "deletar", "links", "chat", "chatbarbearia", "chatbot", "clientesbarbearia", "bloqueados", "senha", "apagar"];
+  var TELAS = ["inicio", "config", "avisos", "acessos", "fila", "recuperacao", "clientes", "integracao", "deletar", "links", "chat", "chatbarbearia", "chatbot", "clientesbarbearia", "bloqueados", "senha", "apagar"];
   var CARREGA = {};
   var TELA_ATUAL = "inicio";
 
@@ -307,6 +336,306 @@
   }
 
   window.addEventListener("hashchange", function () { irPara(location.hash); });
+
+  // ------------------------------------------------------------------ INTEGRAÇÃO CORA
+
+  var coraOffset = 0;
+
+  function coraDataBr(valor) {
+    return String(valor || "").split("-").reverse().join("/");
+  }
+
+  function coraValorBr(centavos) {
+    var valor = Number(centavos || 0);
+    return valor > 0
+      ? (valor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+      : "Não definido";
+  }
+
+  function coraEstado(texto, erro) {
+    var estado = $("coEstado");
+    estado.textContent = texto || "";
+    estado.className = erro ? "erro" : "muted";
+  }
+
+  function carregarListaCora() {
+    chamarCora("list", {}, 45).then(function (resultado) {
+      if (!resultado.ok) {
+        coraEstado(resultado.error || "Não foi possível carregar as cobranças.", true);
+        return;
+      }
+      var config = resultado.config || {};
+      $("coValor").value = Number(config.amount_cents) > 0
+        ? (Number(config.amount_cents) / 100).toFixed(2)
+        : "";
+      $("coDias").value = String(config.issue_days_before || 1);
+      $("coAutomatico").checked = config.auto_send_enabled === true;
+      $("coGate").textContent = config.provider_enabled
+        ? "Servidor Cora liberado; a emissão só ocorre para clientes ativados."
+        : "Emissão bloqueada no servidor até a validação da integração.";
+      renderizarAssinaturasCora(resultado.subscriptions || []);
+      renderizarFaturasCora(resultado.invoices || []);
+      coraEstado("");
+    });
+  }
+
+  function renderizarAssinaturasCora(assinaturas) {
+    var corpo = limpar($("coAssinaturas"));
+    if (!assinaturas.length) {
+      var vazio = criar("tr", "");
+      var celula = criar("td", "muted", "Nenhum cliente foi ativado para cobrança.");
+      celula.colSpan = 8;
+      vazio.appendChild(celula);
+      corpo.appendChild(vazio);
+      return;
+    }
+    assinaturas.forEach(function (item) {
+      var linha = criar("tr", "");
+      [
+        item.customer_username,
+        item.customer_name_snapshot,
+        "••••" + texto(item.customer_document_last4),
+        coraDataBr(item.first_due_date),
+        item.status,
+        item.last_checked_at ? new Date(item.last_checked_at).toLocaleString("pt-BR") : "—",
+        item.last_error_code || "—",
+      ].forEach(function (valor) { linha.appendChild(criar("td", "", texto(valor))); });
+      var acao = criar("td", "");
+      if (item.status === "enabled") {
+        var cancelar = criar("button", "segundo", "Interromper");
+        cancelar.type = "button";
+        cancelar.addEventListener("click", function () {
+          if (!window.confirm("Interromper as próximas cobranças? Boletos já emitidos não serão cancelados.")) return;
+          chamarCora("cancel", { id: item.id }).then(function (resposta) {
+            if (!resposta.ok) { coraEstado(resposta.error || "Não foi possível interromper.", true); return; }
+            carregarListaCora();
+          });
+        });
+        acao.appendChild(cancelar);
+      }
+      linha.appendChild(acao);
+      corpo.appendChild(linha);
+    });
+  }
+
+  function renderizarFaturasCora(faturas) {
+    var corpo = limpar($("coFaturas"));
+    if (!faturas.length) {
+      var vazio = criar("tr", "");
+      var celula = criar("td", "muted", "Nenhum boleto emitido.");
+      celula.colSpan = 8;
+      vazio.appendChild(celula);
+      corpo.appendChild(vazio);
+      return;
+    }
+    faturas.forEach(function (item) {
+      var linha = criar("tr", "");
+      [
+        item.customer_username,
+        item.customer_name_snapshot,
+        coraDataBr(item.due_date),
+        coraValorBr(item.amount_cents),
+        item.status,
+        item.send_status,
+        item.sent_at ? new Date(item.sent_at).toLocaleString("pt-BR") : "—",
+      ].forEach(function (valor) { linha.appendChild(criar("td", "", texto(valor))); });
+      var acao = criar("td", "");
+      if (item.boleto_url) {
+        var link = criar("a", "", "Abrir boleto");
+        link.href = item.boleto_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        acao.appendChild(link);
+      } else {
+        acao.textContent = texto(item.last_error_code || "—");
+      }
+      linha.appendChild(acao);
+      corpo.appendChild(linha);
+    });
+  }
+
+  function renderizarCandidatosCora(candidatos) {
+    var corpo = limpar($("coCandidatos"));
+    if (!candidatos.length) {
+      var vazio = criar("tr", "");
+      var celula = criar("td", "muted", "Nenhum cliente ativo com CPF válido encontrado nesta página.");
+      celula.colSpan = 8;
+      vazio.appendChild(celula);
+      corpo.appendChild(vazio);
+      return;
+    }
+    candidatos.forEach(function (item) {
+      var linha = criar("tr", "");
+      [
+        item.username,
+        item.customer_name,
+        item.document_masked,
+        item.phone_masked,
+        coraDataBr(item.expiry_date),
+      ].forEach(function (valor) { linha.appendChild(criar("td", "", texto(valor))); });
+
+      var vencimentoCelula = criar("td", "");
+      var vencimento = document.createElement("input");
+      vencimento.type = "date";
+      vencimento.className = "coVencimento";
+      vencimento.value = item.suggested_due_date;
+      vencimento.required = true;
+      vencimento.setAttribute("aria-label", "Primeiro vencimento para " + item.username);
+      vencimentoCelula.appendChild(vencimento);
+      linha.appendChild(vencimentoCelula);
+
+      var confirmacaoCelula = criar("td", "");
+      var rotulo = document.createElement("label");
+      rotulo.className = "cb";
+      var confirmacao = document.createElement("input");
+      confirmacao.type = "checkbox";
+      confirmacao.className = "coConfirmar";
+      confirmacao.setAttribute("aria-label", "Confirmo o contrato ativo de " + item.username);
+      rotulo.appendChild(confirmacao);
+      rotulo.appendChild(document.createTextNode(" Confirmo"));
+      confirmacaoCelula.appendChild(rotulo);
+      linha.appendChild(confirmacaoCelula);
+
+      var acaoCelula = criar("td", "");
+      var cadastrado = item.subscription_status === "enabled";
+      var emRevisao = item.subscription_status === "review";
+      var revisarHistorico = item.subscription_status === "cancelled" && item.has_invoice_history;
+      var botao = criar("button", "segundo",
+        cadastrado ? "Ativo" : emRevisao ? "Em revisão" : revisarHistorico ? "Revisar histórico" :
+          item.subscription_status === "cancelled" ? "Reativar" : "Ativar");
+      botao.type = "button";
+      botao.disabled = cadastrado || emRevisao || revisarHistorico;
+      botao.addEventListener("click", function () {
+        if (!confirmacao.checked) {
+          coraEstado("Confirme o contrato ativo antes de ativar este cliente.", true);
+          confirmacao.focus();
+          return;
+        }
+        var vencimentoEscolhido = vencimento.value;
+        if (!window.confirm(
+          "Ativar boleto para " + item.customer_name + " (" + item.username + ") com vencimento em " +
+          coraDataBr(vencimentoEscolhido) + "? O valor atual será usado quando a emissão automática estiver ligada.",
+        )) return;
+        botao.disabled = true;
+        chamarCora("subscribe", {
+          username: item.username,
+          due_date: vencimentoEscolhido,
+          contract_confirmed: true,
+        }).then(function (resposta) {
+          if (!resposta.ok) {
+            coraEstado(resposta.error || "Não foi possível ativar o cliente.", true);
+            botao.disabled = false;
+            return;
+          }
+          coraEstado(resposta.reactivated ? "Cobrança reativada." : "Cliente ativado para cobrança.", false);
+          buscarCandidatosCora();
+          carregarListaCora();
+        });
+      });
+      acaoCelula.appendChild(botao);
+      linha.appendChild(acaoCelula);
+      corpo.appendChild(linha);
+    });
+  }
+
+  function buscarCandidatosCora() {
+    chamarCora("candidates", { search: $("coBusca").value.trim(), offset: coraOffset }, 45).then(function (resultado) {
+      if (!resultado.ok) {
+        coraEstado(resultado.error || "Não foi possível pesquisar clientes.", true);
+        return;
+      }
+      renderizarCandidatosCora(resultado.candidates || []);
+      $("coPagina").textContent = "Página " + (Math.floor(coraOffset / 50) + 1) +
+        (resultado.candidates && resultado.candidates.length === 50 ? " · há mais resultados" : "");
+      coraEstado("");
+    });
+  }
+
+  CARREGA.integracao = function () {
+    carregarListaCora();
+  };
+
+  $("formCoraConfig").addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    var valor = Number(String($("coValor").value).replace(",", "."));
+    var dias = Number($("coDias").value);
+    if (!Number.isFinite(valor) || valor <= 0 || !Number.isInteger(dias)) {
+      coraEstado("Informe o valor mensal do contrato e os dias de antecedência.", true);
+      return;
+    }
+    chamarCora("save_config", {
+      amount_cents: Math.round(valor * 100),
+      issue_days_before: dias,
+      auto_send_enabled: $("coAutomatico").checked,
+    }).then(function (resultado) {
+      if (!resultado.ok) {
+        coraEstado(resultado.error || "Não foi possível salvar a configuração.", true);
+        return;
+      }
+      coraEstado("Configuração salva.");
+      carregarListaCora();
+    });
+  });
+
+  $("coSaude").addEventListener("click", function () {
+    $("coSaude").disabled = true;
+    coraEstado("Verificando Cora e WhatsApp…");
+    chamarCora("health", {}, 45).then(function (resultado) {
+      $("coSaude").disabled = false;
+      if (!resultado.ok) {
+        var detalhes = resultado.cora_error || resultado.whatsapp_state || resultado.error || "Verificação incompleta";
+        coraEstado("Integração não pronta: " + detalhes, true);
+        return;
+      }
+      coraEstado("Cora autenticada e WhatsApp autorizado. Nenhuma cobrança foi criada.");
+    });
+  });
+
+  $("coBuscar").addEventListener("click", function () {
+    coraOffset = 0;
+    buscarCandidatosCora();
+  });
+  $("coBusca").addEventListener("keydown", function (evento) {
+    if (evento.key === "Enter") {
+      evento.preventDefault();
+      coraOffset = 0;
+      buscarCandidatosCora();
+    }
+  });
+  $("coAnterior").addEventListener("click", function () {
+    coraOffset = Math.max(0, coraOffset - 50);
+    buscarCandidatosCora();
+  });
+  $("coProxima").addEventListener("click", function () {
+    coraOffset += 50;
+    buscarCandidatosCora();
+  });
+  $("coRodar").addEventListener("click", function () {
+    if (!window.confirm("Esta verificação pode emitir boletos e enviar WhatsApp para os clientes ativados. Continuar?")) return;
+    $("coRodar").disabled = true;
+    coraEstado("Executando a agenda…");
+    chamarCora("run", {}, 90).then(function (resultado) {
+      $("coRodar").disabled = false;
+      if (!resultado.ok) {
+        coraEstado(resultado.error || "A agenda não conseguiu concluir.", true);
+        return;
+      }
+      var falhas = Array.isArray(resultado.failures) ? resultado.failures.length : 0;
+      var detalhesFalhas = (resultado.failures || [])
+        .map(function (falha) { return falha.username + ": " + falha.error; })
+        .join(" · ");
+      coraEstado(
+        resultado.busy
+          ? "Outra execução está em andamento."
+          : resultado.enabled
+            ? "Verificação concluída. Processados: " + Number(resultado.processed || 0) +
+              "; pendências: " + falhas + (detalhesFalhas ? " · " + detalhesFalhas : "") + "."
+            : resultado.message || "Emissão automática desativada.",
+        falhas > 0 || resultado.enabled === false,
+      );
+      carregarListaCora();
+    });
+  });
 
   function sair() {
     chamar("sair", {}, 15).then(function () {

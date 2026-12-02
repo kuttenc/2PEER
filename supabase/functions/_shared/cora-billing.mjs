@@ -1,0 +1,118 @@
+export function validDocument(value) {
+  const document = String(value || "").replace(/\D/g, "");
+  if (!/^\d{11}$|^\d{14}$/.test(document) || /^(\d)\1+$/.test(document)) return false;
+  const digit = (part, weights) => {
+    const sum = [...part].reduce((total, current, index) => total + Number(current) * weights[index], 0);
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  const weights = document.length === 11
+    ? [10, 9, 8, 7, 6, 5, 4, 3, 2]
+    : [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const base = document.slice(0, -2);
+  return digit(base, weights) === Number(document.at(-2)) &&
+    digit(document.slice(0, -1), document.length === 11 ? [11, ...weights] : [6, ...weights]) ===
+      Number(document.at(-1));
+}
+
+export function validDate(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+
+export function cycleDate(firstDueDate, cycle) {
+  if (!validDate(firstDueDate) || !Number.isInteger(cycle) || cycle < 0) {
+    throw new Error("Invalid billing cycle");
+  }
+  const [year, month, day] = firstDueDate.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month + cycle, 0));
+  return new Date(Date.UTC(
+    lastDay.getUTCFullYear(),
+    lastDay.getUTCMonth(),
+    Math.min(day, lastDay.getUTCDate()),
+  )).toISOString().slice(0, 10);
+}
+
+export function saoPauloDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export function billingIssueDate(today, daysBefore) {
+  if (!validDate(today) || !Number.isInteger(daysBefore) || daysBefore < 1 || daysBefore > 60) {
+    throw new Error("Invalid billing schedule");
+  }
+  return new Date(Date.parse(`${today}T12:00:00Z`) + daysBefore * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+export function nextFutureDueDate(anchorDate, today, daysBefore) {
+  if (!validDate(anchorDate)) throw new Error("Invalid due-date anchor");
+  const earliest = billingIssueDate(today, daysBefore);
+  for (let cycle = 0; cycle <= 36; cycle++) {
+    const dueDate = cycleDate(anchorDate, cycle);
+    if (dueDate >= earliest) return dueDate;
+  }
+  throw new Error("No due date found in the allowed range");
+}
+
+export function validBillingAmount(amountCents) {
+  return Number.isInteger(amountCents) && amountCents >= 100 && amountCents <= 100_000_000;
+}
+
+export function boletoInvoicePayload(invoice, payer) {
+  const name = String(payer?.customer_name || "").trim();
+  const document = String(payer?.customer_document || "").replace(/\D/g, "");
+  if (!name || name.length > 60 || !validDocument(document) ||
+    !validBillingAmount(invoice?.amount_cents) || !validDate(invoice?.due_date) ||
+    !/^[0-9a-f-]{36}$/i.test(String(invoice?.id || ""))) {
+    throw new Error("Invalid boleto invoice data");
+  }
+  return {
+    code: invoice.id,
+    customer: {
+      name,
+      document: { identity: document, type: document.length === 11 ? "CPF" : "CNPJ" },
+    },
+    services: [{
+      name: "Plano mensal 2PEER",
+      description: "Cobrança mensal 2PEER",
+      amount: invoice.amount_cents,
+    }],
+    payment_terms: { due_date: invoice.due_date },
+    payment_forms: ["BANK_SLIP"],
+  };
+}
+
+export function nextCycle(subscription, invoices, today, daysBefore = 1) {
+  if (subscription.status !== "enabled") return null;
+  const issueDate = billingIssueDate(today, daysBefore);
+  if (!invoices.length) {
+    return subscription.first_due_date <= issueDate
+      ? { cycle: 0, due_date: subscription.first_due_date }
+      : null;
+  }
+
+  const cycles = new Map(invoices.map((invoice) => [invoice.cycle, invoice.status]));
+  const lastCycle = Math.max(...cycles.keys());
+  for (let cycle = 0; cycle <= lastCycle; cycle++) {
+    if (cycles.get(cycle) !== "paid") return null;
+  }
+
+  const cycle = lastCycle + 1;
+  const dueDate = cycleDate(subscription.first_due_date, cycle);
+  return dueDate <= issueDate ? { cycle, due_date: dueDate } : null;
+}
+
+export function verifiedPaid(invoice, remote) {
+  return remote.id === invoice.cora_invoice_id &&
+    remote.code === invoice.id &&
+    remote.status === "PAID" &&
+    Number(remote.total_amount) === invoice.amount_cents &&
+    Number(remote.total_paid) >= invoice.amount_cents;
+}

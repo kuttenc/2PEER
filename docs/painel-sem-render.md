@@ -1,10 +1,8 @@
 # Painel sem Render: Pages + Edge Function
 
-Este documento cobre o painel de `kuttenc.github.io/2PEER`, que desde 18/11/2026 roda no
-projeto `ggufcvrwctieacvbbwim` (o mesmo do Urtador) em vez da cópia `bzgtptbwcvwpgnhbctjn`.
-Nada aqui mexe no serviço do Render nem no banco de produção: o site principal continua
-exatamente como está hoje. Veja "Onde cada projeto está hoje" e "A virada para o projeto do
-Urtador".
+Este documento cobre o painel de `kuttenc.github.io/2PEER`, atualmente apontado para o projeto
+`rhbjyuymmsqrqqnlfrex` (`SUPABASE_PROJECT_w`). A cópia antiga `bzgtptbwcvwpgnhbctjn` permanece
+separada. Nada aqui muda o serviço do Render nem mistura dados de outros produtos.
 
 ## O que mudou de arquitetura
 
@@ -53,31 +51,29 @@ de teste para esse número.
 
 | Projeto Supabase | Ref | O que roda nele |
 | --- | --- | --- |
-| **`ggufcvrwctieacvbbwim`** (kuttenc's Project, us-east-2) | o do painel desde 18/11/2026 | `peixeiro` (este painel) **e** `kutt-short-links` (o Urtador) |
-| `bzgtptbwcvwpgnhbctjn` ("painel-2peer", sa-east-1) | a cópia antiga, ainda no ar | backup/rollback: função e banco intocados |
-| `suipuquznkksgrkchqrv` ("wolverineifix") | produção do site do Render | não mexe neste painel |
+| **`rhbjyuymmsqrqqnlfrex`** (`SUPABASE_PROJECT_w`) | projeto ativo do painel 2PEER | `peixeiro`, `kutt-short-links`, `cora-billing`; banco próprio do 2PEER |
+| `ggufcvrwctieacvbbwim` | endpoint anterior | não é o destino atual do painel |
+| `bzgtptbwcvwpgnhbctjn` (`painel-2peer`) | cópia antiga | permanece separada para rollback |
 
-O painel usa o projeto do Urtador porque os dois são seus e o free resetou a conta de banda
-lá (a cópia tinha comido os 9,88 GB de egress — ver a seção do lote). As tabelas do painel
-não se misturam com as do Urtador: as 20 tabelas do painel pertencem ao papel
-**`peixeiro_2peer`**, e o `kutt_*`/`rental_*` continua do `postgres` do Urtador. O banco do
-painel fala com essa função pela string `DATABASE_URL = postgres://peixeiro_2peer.ggufcvrwctieacvbbwim:***@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require`, que é um secret.
-
-A senha do papel está em `.env` (`PEIXEIRO_2PEER_DB_SENHA`), arquivo que nunca vai para o git.
+O painel e a função Cora usam somente o banco e as credenciais do projeto `rhbjyuymmsqrqqnlfrex`.
+O banco do painel é acessado pelo papel **`peixeiro_2peer`** usando o secret `DATABASE_URL`;
+seu valor não deve ser copiado para Markdown, código público ou logs.
 
 ## Como publicar de novo (projeto do painel)
 
 ```bash
 cd 2peer
-# o token (sbp_...) fica no .env como SUPABASE_TOKEN_NOVO; o CLI só aceita no formato sbp_
-export SUPABASE_ACCESS_TOKEN=$(grep -oE 'SUPABASE_TOKEN_NOVO=.*' .env | cut -d= -f2 | tr -d '\r')
+# O token de acesso fica somente no ambiente desta sessão, nunca no git.
+export SUPABASE_ACCESS_TOKEN=$(grep -oE 'SUPABASE_PROJECT_2peer=.*' .env | cut -d= -f2 | tr -d '\r')
 # só quando os endereços mudam:
 npx supabase secrets set \
   PAINEL_ORIGENS=https://kuttenc.github.io \
   PAINEL_ASSETS_URL=https://kuttenc.github.io/2PEER/assets \
-  --project-ref ggufcvrwctieacvbbwim
+  --project-ref rhbjyuymmsqrqqnlfrex
 npx supabase functions deploy peixeiro \
-  --no-verify-jwt --yes --project-ref ggufcvrwctieacvbbwim
+  --no-verify-jwt --yes --project-ref rhbjyuymmsqrqqnlfrex
+npx supabase functions deploy cora-billing \
+  --no-verify-jwt --yes --project-ref rhbjyuymmsqrqqnlfrex
 ```
 
 `supabase.exe` em `C:/Users/ps4la/bin` funciona no lugar do `npx` e não baixa nada (a máquina
@@ -107,10 +103,35 @@ binary package found", use o binário que já está no cache do npm em vez de in
 
 O push do `painel/` para o GitHub Pages publica a página; não existe deploy separado.
 
-Se os dois comandos voltarem `403 (does not have the necessary privileges)`, o problema é o
-`SUPABASE_ACCESS_TOKEN`, não o código: ele expira ou perde escopo na sua conta e é preciso
-gerar um novo em Account settings → Access tokens. A função que já está no ar continua
-respondendo enquanto isso.
+## Boletos Cora (2PEER) — implantado, emissão desligada
+
+A função independente `cora-billing` está implantada no projeto 2PEER; ela reutiliza a autenticação
+da sessão do painel e a instância GreenAPI configurada. A migration aditiva
+`tools/20261202_cora_billing.sql` foi aplicada e criou tabelas privadas e uma agenda diária às
+06:00 de Brasília. O teste de saúde confirmou autenticação mTLS Cora e WhatsApp autorizado.
+
+O token de acesso atualizado do projeto foi validado. Não registrar nem copiar seu valor para Git,
+Markdown ou logs. A aba do painel ainda precisa ser publicada no GitHub Pages.
+
+O valor começa sem configuração e a emissão automática começa desligada. O administrador precisa
+definir o valor do contrato, revisar o vencimento sugerido e ativar cada cliente individualmente
+com confirmação de contrato. A função usa o CPF/nome já guardados em `cliente_pix`; não aplica
+um CPF fixo a todos. Se a identidade mudar, o cadastro vai para revisão. Um erro de entrega
+ambíguo não é repetido automaticamente; o boleto permanece disponível na aba para conferência.
+
+Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar no Git:
+
+- `CORA_CLIENT_ID`
+- `CORA_CERTIFICATE_PEM_B64`
+- `CORA_PRIVATE_KEY_PEM_B64`
+- `CORA_BILLING_ENABLED`
+- `CORA_BILLING_JOB_TOKEN`
+
+O job-token também está no Vault do mesmo projeto. No estado inicial, `CORA_BILLING_ENABLED=false`,
+o valor configurado é zero, `auto_send_enabled=false`, não há clientes inscritos e não há faturas.
+A agenda ativa não emite enquanto essas proteções estiverem desligadas. Os vencimentos observados
+no espelho diferem dos informados anteriormente e precisam ser revisados antes de cadastrar clientes
+ou habilitar a emissão.
 
 O token é **sempre** `sbp_...` (o da sua conta, em Account → API Tokens). As chaves da tela
 Settings → API Keys do projeto (`sb_publishable_...` e `sb_secret_...`) não servem aqui: elas

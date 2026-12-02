@@ -4,4 +4,5 @@
 // continua no ar linha por linha: para voltar atrás é só trocar esta linha e dar push.
 window.PEIXEIRO = {
   funcao: "https://rhbjyuymmsqrqqnlfrex.supabase.co/functions/v1/peixeiro",
+  coraFuncao: "https://rhbjyuymmsqrqqnlfrex.supabase.co/functions/v1/cora-billing",
 };

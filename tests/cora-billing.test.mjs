@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  billingIssueDate,
+  boletoInvoicePayload,
+  cycleDate,
+  nextCycle,
+  nextFutureDueDate,
+  saoPauloDay,
+  validBillingAmount,
+  validDate,
+  validDocument,
+  verifiedPaid,
+} from "../supabase/functions/_shared/cora-billing.mjs";
+
+const subscription = { status: "enabled", first_due_date: "2026-01-31" };
+
+test("validates Brazilian documents and calendar dates", () => {
+  assert.equal(validDocument("529.982.247-25"), true);
+  assert.equal(validDocument("11.222.333/0001-81"), true);
+  for (const value of ["", "11111111111", "12345678901", "00000000000000"]) {
+    assert.equal(validDocument(value), false);
+  }
+  assert.equal(validDate("2026-02-28"), true);
+  assert.equal(validDate("2026-02-30"), false);
+});
+
+test("monthly cycles preserve the anchor day and clamp at month end", () => {
+  assert.equal(cycleDate("2026-01-31", 1), "2026-02-28");
+  assert.equal(cycleDate("2026-01-31", 2), "2026-03-31");
+  assert.equal(cycleDate("2028-01-31", 1), "2028-02-29");
+});
+
+test("suggests the next due date that still allows the configured lead time", () => {
+  assert.equal(nextFutureDueDate("2026-12-04", "2026-12-02", 1), "2026-12-04");
+  assert.equal(nextFutureDueDate("2026-11-11", "2026-12-02", 1), "2026-12-11");
+  assert.equal(nextFutureDueDate("2026-12-04", "2026-12-03", 2), "2027-01-04");
+});
+
+test("keeps missed first cycles visible for review without backfilling", () => {
+  assert.deepEqual(nextCycle(subscription, [], "2026-01-30"), {
+    cycle: 0,
+    due_date: "2026-01-31",
+  });
+  assert.deepEqual(nextCycle(subscription, [], "2026-01-31"), {
+    cycle: 0,
+    due_date: "2026-01-31",
+  });
+  assert.deepEqual(nextCycle(subscription, [], "2026-02-01"), {
+    cycle: 0,
+    due_date: "2026-01-31",
+  });
+  assert.equal(nextCycle(subscription, [], "2026-01-29"), null);
+});
+
+test("renewal waits for every earlier invoice to be paid", () => {
+  assert.deepEqual(nextCycle(subscription, [{ cycle: 0, status: "paid" }], "2026-02-27"), {
+    cycle: 1,
+    due_date: "2026-02-28",
+  });
+  assert.deepEqual(nextCycle(subscription, [{ cycle: 0, status: "paid" }], "2026-02-28"), {
+    cycle: 1,
+    due_date: "2026-02-28",
+  });
+  assert.equal(nextCycle(subscription, [{ cycle: 0, status: "open" }], "2026-02-27"), null);
+  assert.equal(nextCycle(subscription, [
+    { cycle: 0, status: "paid" },
+    { cycle: 1, status: "cancelled" },
+  ], "2026-03-30"), null);
+});
+
+test("the Cora payload uses the customer's identity and requests only a bank slip", () => {
+  const invoice = {
+    id: "46f7a6bb-6418-4bc8-96ad-4a6257aef171",
+    amount_cents: 14990,
+    due_date: "2026-12-10",
+  };
+  const payer = { customer_name: "Cliente de teste", customer_document: "529.982.247-25" };
+  const payload = boletoInvoicePayload(invoice, payer);
+  assert.equal(payload.customer.name, payer.customer_name);
+  assert.equal(payload.customer.document.identity, "52998224725");
+  assert.equal(payload.payment_forms[0], "BANK_SLIP");
+  assert.equal(payload.services[0].name, "Plano mensal 2PEER");
+  assert.throws(() => boletoInvoicePayload(invoice, {
+    ...payer,
+    customer_document: "11111111111",
+  }));
+});
+
+test("payment status must match the Cora invoice, reference, amount, and total paid", () => {
+  const invoice = { id: "local", cora_invoice_id: "cora", amount_cents: 11900 };
+  const remote = {
+    id: "cora",
+    code: "local",
+    status: "PAID",
+    total_amount: 11900,
+    total_paid: 11900,
+  };
+  assert.equal(verifiedPaid(invoice, remote), true);
+  for (const changes of [
+    { id: "wrong" },
+    { code: "wrong" },
+    { status: "OPEN" },
+    { total_amount: 1 },
+    { total_paid: 100 },
+  ]) {
+    assert.equal(verifiedPaid(invoice, { ...remote, ...changes }), false);
+  }
+});
+
+test("billing dates use Sao Paulo and amount limits are explicit", () => {
+  assert.equal(saoPauloDay(new Date("2026-09-23T01:00:00Z")), "2026-09-22");
+  assert.equal(billingIssueDate("2026-02-27", 1), "2026-02-28");
+  assert.equal(billingIssueDate("2026-12-29", 3), "2027-01-01");
+  assert.equal(validBillingAmount(100), true);
+  assert.equal(validBillingAmount(100000000), true);
+  assert.equal(validBillingAmount(99), false);
+  assert.equal(validBillingAmount(100000001), false);
+});
