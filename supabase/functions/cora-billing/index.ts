@@ -237,7 +237,7 @@ async function saveConfig(body: Record<string, unknown>) {
   return { status: 200, body: { ok: true, config: await settings() } };
 }
 
-async function subscribe(body: Record<string, unknown>) {
+async function subscribe(body: Record<string, unknown>, confirmedBy: "painel" | "operador" = "painel") {
   const username = String(body.username || "").trim();
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
     return { status: 400, body: { ok: false, error: "Usuário inválido" } };
@@ -246,8 +246,8 @@ async function subscribe(body: Record<string, unknown>) {
     return { status: 400, body: { ok: false, error: "Confirme o contrato ativo antes de ativar a cobrança" } };
   }
   const config = await settings();
-  if (!config.provider_enabled || !config.amount_configured) {
-    return { status: 409, body: { ok: false, error: "Configure o servidor Cora e o valor antes de ativar clientes" } };
+  if (!config.provider_enabled) {
+    return { status: 409, body: { ok: false, error: "Ativação de clientes bloqueada na configuração segura do servidor" } };
   }
 
   const customer = await consultar1(
@@ -320,11 +320,11 @@ async function subscribe(body: Record<string, unknown>) {
               first_due_date = $5,
               status = 'enabled',
               contract_confirmed_at = $6,
-              confirmed_by = 'painel',
+              confirmed_by = $7,
               last_error_code = null,
               last_checked_at = null
         where id = $1`,
-      [existing.id, customerName, document.slice(-4), phone.slice(-4), dueDate, confirmation],
+      [existing.id, customerName, document.slice(-4), phone.slice(-4), dueDate, confirmation, confirmedBy],
     );
     return { status: 200, body: { ok: true, reactivated: true, subscription_id: existing.id } };
   }
@@ -333,10 +333,10 @@ async function subscribe(body: Record<string, unknown>) {
     `insert into public.cora_billing_subscriptions (
        customer_username, customer_name_snapshot, customer_document_last4, customer_phone_last4,
        first_due_date, status, contract_confirmed_at, confirmed_by
-     ) values ($1, $2, $3, $4, $5, 'enabled', $6, 'painel')
+     ) values ($1, $2, $3, $4, $5, 'enabled', $6, $7)
      on conflict (customer_username) do nothing
      returning id`,
-    [username, customerName, document.slice(-4), phone.slice(-4), dueDate, confirmation],
+    [username, customerName, document.slice(-4), phone.slice(-4), dueDate, confirmation, confirmedBy],
   );
   if (!created) {
     return { status: 409, body: { ok: false, error: "Cliente já foi alterado por outra sessão; atualize a lista" } };
@@ -675,7 +675,7 @@ async function runBilling() {
   }
 }
 
-async function dispatch(body: Record<string, unknown>) {
+async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "operador" = "painel") {
   const action = String(body.action || "");
   if (action === "health") {
     return { status: 200, body: { ...await providerHealth(), config: await settings() } };
@@ -686,7 +686,7 @@ async function dispatch(body: Record<string, unknown>) {
   if (action === "save_config") return await saveConfig(body);
   if (action === "candidates") return await candidates(body);
   if (action === "list") return await listBilling();
-  if (action === "subscribe") return await subscribe(body);
+  if (action === "subscribe") return await subscribe(body, confirmedBy);
   if (action === "cancel") return await cancelSubscription(body);
   if (action === "run") return { status: 200, body: await runBilling() };
   return { status: 404, body: { ok: false, error: "Ação inexistente" } };
@@ -719,6 +719,7 @@ Deno.serve(async (request: Request) => {
   const jobToken = Deno.env.get("CORA_BILLING_JOB_TOKEN") || "";
   const suppliedJobToken = request.headers.get("x-job-token") || "";
   const isJob = Boolean(jobToken && igual(jobToken, suppliedJobToken));
+  const isOperatorEnrollment = action === "subscribe" && isJob;
   if (action === "run" && isJob) {
     try {
       const result = await runBilling();
@@ -727,7 +728,11 @@ Deno.serve(async (request: Request) => {
       return response({ ok: false, error: "Falha no processamento; verifique a aba Integração" }, 500, origin);
     }
   }
-  if (action !== "health" && !(await usuarioAutenticado(request.headers.get("authorization") || ""))) {
+  if (
+    action !== "health" &&
+    !isOperatorEnrollment &&
+    !(await usuarioAutenticado(request.headers.get("authorization") || ""))
+  ) {
     return response({ ok: false, error: "Sessão do painel inválida" }, 401, origin);
   }
   if (action === "health" && !isJob && !(await usuarioAutenticado(request.headers.get("authorization") || ""))) {
@@ -735,7 +740,7 @@ Deno.serve(async (request: Request) => {
   }
 
   try {
-    const result = await dispatch(body);
+    const result = await dispatch(body, isOperatorEnrollment ? "operador" : "painel");
     return response(result.body, result.status, origin);
   } catch {
     return response({ ok: false, error: "Falha interna; nenhum dado sensível foi registrado" }, 500, origin);

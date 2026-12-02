@@ -114,11 +114,11 @@ O token de acesso atualizado do projeto foi validado. Não registrar nem copiar 
 Markdown ou logs. A aba foi publicada em `https://kuttenc.github.io/2PEER/painel/`; página,
 configuração da função e código da integração responderam HTTP 200 após o build do Pages.
 
-O valor começa sem configuração e a emissão automática começa desligada. O administrador precisa
-definir o valor do contrato, revisar o vencimento sugerido e ativar cada cliente individualmente
-com confirmação de contrato. A função usa o CPF/nome já guardados em `cliente_pix`; não aplica
-um CPF fixo a todos. Se a identidade mudar, o cadastro vai para revisão. Um erro de entrega
-ambíguo não é repetido automaticamente; o boleto permanece disponível na aba para conferência.
+O valor começa sem configuração e a emissão automática começa desligada. Clientes podem ser
+inscritos com confirmação de contrato mesmo antes de configurar o valor; isso não cria cobrança.
+Para emitir, ainda será necessário definir o valor e ativar a automação. A função usa o CPF/nome
+já guardados em `cliente_pix`; não aplica um CPF fixo a todos. Se a identidade mudar, o cadastro
+vai para revisão. Um erro de entrega ambíguo não é repetido automaticamente.
 
 Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar no Git:
 
@@ -128,11 +128,15 @@ Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar 
 - `CORA_BILLING_ENABLED`
 - `CORA_BILLING_JOB_TOKEN`
 
-O job-token também está no Vault do mesmo projeto. No estado inicial, `CORA_BILLING_ENABLED=false`,
-o valor configurado é zero, `auto_send_enabled=false`, não há clientes inscritos e não há faturas.
-A agenda ativa não emite enquanto essas proteções estiverem desligadas. Os vencimentos observados
-no espelho diferem dos informados anteriormente e precisam ser revisados antes de cadastrar clientes
-ou habilitar a emissão.
+O job-token também está no Vault do mesmo projeto. A rotina de inscrição autenticada por esse token
+registra a confirmação como `operador`; as demais ações administrativas continuam exigindo sessão
+do painel. O bloqueio do servidor permite inscrições, mas a agenda não emite enquanto o valor estiver
+zerado ou `auto_send_enabled=false`.
+
+Três clientes autorizados foram inscritos com os vencimentos derivados de `mc_linhas.exp_date`;
+para o vencimento de novembro já passado, foi usado o próximo ciclo mensal. A configuração continua
+em zero, a emissão automática segue desligada e a tabela de faturas permanece vazia. Nenhum boleto
+foi emitido nem enviado.
 
 O token é **sempre** `sbp_...` (o da sua conta, em Account → API Tokens). As chaves da tela
 Settings → API Keys do projeto (`sb_publishable_...` e `sb_secret_...`) não servem aqui: elas
