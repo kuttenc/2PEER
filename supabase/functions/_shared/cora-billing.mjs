@@ -65,7 +65,7 @@ export function validBillingAmount(amountCents) {
   return Number.isInteger(amountCents) && amountCents >= 100 && amountCents <= 100_000_000;
 }
 
-export function boletoInvoicePayload(invoice, payer) {
+export function pixInvoicePayload(invoice, payer) {
   const name = String(payer?.customer_name || "").trim();
   const document = String(payer?.customer_document || "").replace(/\D/g, "");
   if (!name || name.length > 60 || !validDocument(document) ||
@@ -85,8 +85,14 @@ export function boletoInvoicePayload(invoice, payer) {
       amount: invoice.amount_cents,
     }],
     payment_terms: { due_date: invoice.due_date },
-    payment_forms: ["BANK_SLIP"],
+    payment_forms: ["PIX"],
   };
+}
+
+export function pixCopyPasteFromInvoice(invoice) {
+  const emv = typeof invoice?.pix?.emv === "string" ? invoice.pix.emv.trim() : "";
+  if (!emv) throw new Error("Cora não retornou o código Pix Copia e Cola");
+  return emv;
 }
 
 export function nextCycle(subscription, invoices, today, daysBefore = 1) {

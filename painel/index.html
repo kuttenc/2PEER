@@ -492,12 +492,11 @@
     <!-- ---------------------------------------------------------- INTEGRAÇÃO CORA -->
     <section data-pagina="integracao" hidden>
       <div class="card">
-        <h2>Cora — emissão de boletos</h2>
+        <h2>Cora — cobranças Pix</h2>
         <p class="muted" style="margin-top:0">
-          Integração exclusiva do 2PEER. O valor começa vazio porque o sistema não tem os preços dos
-          contratos. Só clientes ativados individualmente e com contrato confirmado entram na agenda.
-          Inscrever não gera cobrança. Nenhum boleto é emitido enquanto o valor estiver vazio ou a
-          emissão automática estiver desligada.
+          Integração exclusiva do 2PEER. Só clientes ativados individualmente e com contrato confirmado
+          entram na agenda. Inscrever não gera cobrança. Cada ciclo gera uma cobrança Pix, paga pelo
+          cliente com QR ou código Copia e Cola; não é débito automático.
         </p>
         <p class="muted" id="coGate" aria-live="polite">Carregando configuração…</p>
         <div class="linha">
@@ -522,10 +521,10 @@
           </div>
           <label class="cb">
             <input type="checkbox" id="coAutomatico">
-            Ativar emissão automática e envio do boleto por WhatsApp
+            Ativar emissão automática e envio da cobrança Pix por WhatsApp
           </label>
           <p class="muted">
-            A agenda roda diariamente às 06:00 (horário de Brasília). Alterar o valor não altera boletos
+            A agenda roda diariamente às 06:00 (horário de Brasília). Alterar o valor não altera cobranças
             já emitidos. Se o envio de uma fatura ficar incerto, ele é pausado para revisão e não é repetido.
           </p>
           <button class="prim" type="submit">Salvar configuração</button>
@@ -563,7 +562,7 @@
 
       <div class="card">
         <h2>Clientes ativados</h2>
-        <table aria-label="Assinaturas de boleto Cora">
+        <table aria-label="Assinaturas de cobrança Pix Cora">
           <thead>
             <tr>
               <th>Usuário</th><th>Nome</th><th>CPF</th><th>Próximo vencimento</th>
@@ -577,8 +576,8 @@
       </div>
 
       <div class="card">
-        <h2>Boletos</h2>
-        <table aria-label="Boletos emitidos pela Cora">
+        <h2>Cobranças Pix</h2>
+        <table aria-label="Cobranças Pix emitidas pela Cora">
           <thead>
             <tr>
               <th>Usuário</th><th>Nome</th><th>Vencimento</th><th>Valor</th>
@@ -586,7 +585,7 @@
             </tr>
           </thead>
           <tbody id="coFaturas">
-            <tr><td class="muted" colspan="8">Nenhum boleto emitido.</td></tr>
+            <tr><td class="muted" colspan="8">Nenhuma cobrança Pix emitida.</td></tr>
           </tbody>
         </table>
       </div>

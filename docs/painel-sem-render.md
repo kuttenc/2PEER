@@ -103,22 +103,26 @@ binary package found", use o binário que já está no cache do npm em vez de in
 
 O push do `painel/` para o GitHub Pages publica a página; não existe deploy separado.
 
-## Boletos Cora (2PEER) — implantado, emissão desligada
+## Cobranças Pix Cora (2PEER) — implantado, emissão automática ativa
 
 A função independente `cora-billing` está implantada no projeto 2PEER; ela reutiliza a autenticação
 da sessão do painel e a instância GreenAPI configurada. A migration aditiva
 `tools/20261202_cora_billing.sql` foi aplicada e criou tabelas privadas e uma agenda diária às
-06:00 de Brasília. O teste de saúde confirmou autenticação mTLS Cora e WhatsApp autorizado.
+06:00 de Brasília. A migration aditiva `tools/20261202_cora_billing_pix.sql` adicionou o campo
+de armazenamento do Pix e também foi aplicada. O teste de saúde confirmou autenticação mTLS Cora
+e WhatsApp autorizado.
 
 O token de acesso atualizado do projeto foi validado. Não registrar nem copiar seu valor para Git,
 Markdown ou logs. A aba foi publicada em `https://kuttenc.github.io/2PEER/painel/`; página,
 configuração da função e código da integração responderam HTTP 200 após o build do Pages.
 
-O valor começa sem configuração e a emissão automática começa desligada. Clientes podem ser
-inscritos com confirmação de contrato mesmo antes de configurar o valor; isso não cria cobrança.
-Para emitir, ainda será necessário definir o valor e ativar a automação. A função usa o CPF/nome
-já guardados em `cliente_pix`; não aplica um CPF fixo a todos. Se a identidade mudar, o cadastro
-vai para revisão. Um erro de entrega ambíguo não é repetido automaticamente.
+O valor atual é **R$ 30,00 por cobrança Pix**, ajustável no formulário da aba **Integração**. A
+integração emite somente Pix e envia o código Copia e Cola pelo WhatsApp. O pagador ainda precisa
+confirmar cada pagamento no aplicativo do banco; isso não é débito automático/Pix Automático.
+A emissão automática está habilitada, com antecedência de 1 dia e execução diária às 06:00 de Brasília.
+Clientes podem ser inscritos com confirmação de contrato; inscrever não cria cobrança. A função usa o
+CPF/nome já guardados em `cliente_pix`; não aplica um CPF fixo a todos. Se a identidade mudar, o
+cadastro vai para revisão. Um erro de entrega ambíguo não é repetido.
 
 Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar no Git:
 
@@ -130,13 +134,14 @@ Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar 
 
 O job-token também está no Vault do mesmo projeto. A rotina de inscrição autenticada por esse token
 registra a confirmação como `operador`; as demais ações administrativas continuam exigindo sessão
-do painel. O bloqueio do servidor permite inscrições, mas a agenda não emite enquanto o valor estiver
-zerado ou `auto_send_enabled=false`.
+do painel.
 
-Três clientes autorizados foram inscritos com os vencimentos derivados de `mc_linhas.exp_date`;
-para o vencimento de novembro já passado, foi usado o próximo ciclo mensal. A configuração continua
-em zero, a emissão automática segue desligada e a tabela de faturas permanece vazia. Nenhum boleto
-foi emitido nem enviado.
+Três clientes autorizados estão inscritos com vencimentos derivados de `mc_linhas.exp_date`; para o
+vencimento de novembro já passado, foi usado o próximo ciclo mensal. Em 02/12/2026, às 20:48
+(Brasília), a verificação remota confirmou a emissão automática ativa, três inscrições e zero faturas.
+O vencimento inicial mais próximo é 04/12/2026; a agenda seguinte é às 06:00 de 03/12 e só emitirá
+quando a data de emissão corresponder ao vencimento configurado, desde que cliente, Cora e WhatsApp
+continuem válidos.
 
 O token é **sempre** `sbp_...` (o da sua conta, em Account → API Tokens). As chaves da tela
 Settings → API Keys do projeto (`sb_publishable_...` e `sb_secret_...`) não servem aqui: elas

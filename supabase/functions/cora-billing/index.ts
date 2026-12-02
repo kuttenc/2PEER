@@ -1,7 +1,8 @@
 import { coraClient } from "../_shared/cora-client.ts";
 import {
   billingIssueDate,
-  boletoInvoicePayload,
+  pixCopyPasteFromInvoice,
+  pixInvoicePayload,
   nextCycle,
   nextFutureDueDate,
   saoPauloDay,
@@ -177,7 +178,7 @@ async function listBilling() {
     consultar(
       `select i.id, i.subscription_id, s.customer_username, s.customer_name_snapshot,
               i.cycle, i.due_date, i.amount_cents, i.status, i.send_status,
-              i.boleto_url, i.sent_at, i.last_error_code
+              i.boleto_url, i.pix_copy_paste, i.sent_at, i.last_error_code
          from public.cora_billing_invoices i
          join public.cora_billing_subscriptions s on s.id = i.subscription_id
         order by i.created_at desc
@@ -194,6 +195,9 @@ async function listBilling() {
         ...invoice,
         boleto_url: String(invoice.boleto_url || "").startsWith("https://")
           ? String(invoice.boleto_url)
+          : "",
+        pix_copy_paste: typeof invoice.pix_copy_paste === "string"
+          ? invoice.pix_copy_paste
           : "",
       })),
     },
@@ -360,7 +364,7 @@ async function cancelSubscription(body: Record<string, unknown>) {
   }
   return {
     status: 200,
-    body: { ok: true, message: "Novos boletos interrompidos; boletos já emitidos continuam na Cora" },
+    body: { ok: true, message: "Novas cobranças Pix interrompidas; cobranças já emitidas continuam na Cora" },
   };
 }
 
@@ -398,7 +402,9 @@ async function notifyInvoice(
   if (!claimed) return null;
 
   const phone = validPhone(customer.telefone);
-  if (!phone || !config || !invoice.boleto_url) {
+  const pixCopyPaste = String(invoice.pix_copy_paste || "").trim();
+  const boletoUrl = String(invoice.boleto_url || "");
+  if (!phone || !config || (!pixCopyPaste && !boletoUrl)) {
     await consultar(
       `update public.cora_billing_invoices
           set send_status = 'review', last_error_code = 'delivery_data_invalid'
@@ -414,7 +420,9 @@ async function notifyInvoice(
   });
   const dueDate = String(invoice.due_date).split("-").reverse().join("/");
   const name = String(subscription.customer_name_snapshot || "");
-  const message = `*2PEER — boleto disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nAcesse e pague seu boleto: ${String(invoice.boleto_url)}`;
+  const message = pixCopyPaste
+    ? `*2PEER — cobrança Pix disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nPague pelo Pix copiando e colando o código abaixo no aplicativo do seu banco. Confira o favorecido e o valor antes de confirmar.\n\nPix Copia e Cola:\n${pixCopyPaste}`
+    : `*2PEER — boleto disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nAcesse e pague seu boleto: ${boletoUrl}`;
   const sent = await enviarTexto(config, phone, message);
   const messageId = String(sent.response?.idMessage || "");
   if (sent.ok && !sent.simulado && messageId) {
@@ -477,7 +485,7 @@ async function processSubscription(
 
   const invoiceResult = await consultar(
     `select id, cycle, due_date, amount_cents, status, send_status,
-            cora_invoice_id, boleto_url, last_error_code
+            cora_invoice_id, boleto_url, pix_copy_paste, last_error_code
        from public.cora_billing_invoices
       where subscription_id = $1
       order by cycle`,
@@ -528,7 +536,7 @@ async function processSubscription(
        ) values ($1, $2, $3, $4, 'creating', 'pending')
        on conflict (subscription_id, cycle) do nothing
        returning id, cycle, due_date, amount_cents, status, send_status,
-                 cora_invoice_id, boleto_url, last_error_code`,
+                 cora_invoice_id, boleto_url, pix_copy_paste, last_error_code`,
       [subscriptionId, next.cycle, next.due_date, config.amount_cents],
     );
     if (created) invoices.push(created);
@@ -547,29 +555,28 @@ async function processSubscription(
     try {
       const remote = await cora.request(
         "/v2/invoices",
-        boletoInvoicePayload(invoice, {
+        pixInvoicePayload(invoice, {
           customer_name: customerName,
           customer_document: document,
         }),
         String(invoice.id),
       );
-      if (!remote.id) throw new Error("Cora não retornou a identificação do boleto");
-      let boletoUrl = remote.payment_options?.bank_slip?.url;
-      if (!boletoUrl) {
+      if (!remote.id) throw new Error("Cora não retornou a identificação da cobrança Pix");
+      let pixCopyPaste = "";
+      try {
+        pixCopyPaste = pixCopyPasteFromInvoice(remote);
+      } catch {
         const details = await cora.request(`/v2/invoices/${encodeURIComponent(String(remote.id))}`);
-        boletoUrl = details.payment_options?.bank_slip?.url;
-      }
-      if (typeof boletoUrl !== "string" || !boletoUrl.startsWith("https://")) {
-        throw new Error("Cora não retornou o link seguro do boleto");
+        pixCopyPaste = pixCopyPasteFromInvoice(details);
       }
       const saved = await consultar1(
         `update public.cora_billing_invoices
-            set cora_invoice_id = $2, status = 'open', boleto_url = $3,
+            set cora_invoice_id = $2, status = 'open', pix_copy_paste = $3,
                 last_error_code = null
           where id = $1
           returning id, cycle, due_date, amount_cents, status, send_status,
-                    cora_invoice_id, boleto_url, last_error_code`,
-        [invoice.id, String(remote.id), boletoUrl],
+                    cora_invoice_id, boleto_url, pix_copy_paste, last_error_code`,
+        [invoice.id, String(remote.id), pixCopyPaste],
       );
       if (saved) {
         Object.assign(invoice, saved);

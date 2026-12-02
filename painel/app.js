@@ -405,7 +405,7 @@
         var cancelar = criar("button", "segundo", "Interromper");
         cancelar.type = "button";
         cancelar.addEventListener("click", function () {
-          if (!window.confirm("Interromper as próximas cobranças? Boletos já emitidos não serão cancelados.")) return;
+          if (!window.confirm("Interromper as próximas cobranças? Cobranças já emitidas não serão canceladas.")) return;
           chamarCora("cancel", { id: item.id }).then(function (resposta) {
             if (!resposta.ok) { coraEstado(resposta.error || "Não foi possível interromper.", true); return; }
             carregarListaCora();
@@ -422,7 +422,7 @@
     var corpo = limpar($("coFaturas"));
     if (!faturas.length) {
       var vazio = criar("tr", "");
-      var celula = criar("td", "muted", "Nenhum boleto emitido.");
+      var celula = criar("td", "muted", "Nenhuma cobrança Pix emitida.");
       celula.colSpan = 8;
       vazio.appendChild(celula);
       corpo.appendChild(vazio);
@@ -440,7 +440,22 @@
         item.sent_at ? new Date(item.sent_at).toLocaleString("pt-BR") : "—",
       ].forEach(function (valor) { linha.appendChild(criar("td", "", texto(valor))); });
       var acao = criar("td", "");
-      if (item.boleto_url) {
+      if (item.pix_copy_paste) {
+        var copiarPix = criar("button", "segundo", "Copiar Pix");
+        copiarPix.type = "button";
+        copiarPix.addEventListener("click", function () {
+          if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            coraEstado("Este navegador não permite copiar o código Pix.", true);
+            return;
+          }
+          navigator.clipboard.writeText(item.pix_copy_paste).then(function () {
+            coraEstado("Código Pix copiado.", false);
+          }).catch(function () {
+            coraEstado("Não foi possível copiar o código Pix neste navegador.", true);
+          });
+        });
+        acao.appendChild(copiarPix);
+      } else if (item.boleto_url) {
         var link = criar("a", "", "Abrir boleto");
         link.href = item.boleto_url;
         link.target = "_blank";
@@ -513,7 +528,7 @@
         }
         var vencimentoEscolhido = vencimento.value;
         if (!window.confirm(
-          "Ativar boleto para " + item.customer_name + " (" + item.username + ") com vencimento em " +
+          "Ativar cobrança Pix para " + item.customer_name + " (" + item.username + ") com vencimento em " +
           coraDataBr(vencimentoEscolhido) + "? O valor atual será usado quando a emissão automática estiver ligada.",
         )) return;
         botao.disabled = true;
@@ -611,7 +626,7 @@
     buscarCandidatosCora();
   });
   $("coRodar").addEventListener("click", function () {
-    if (!window.confirm("Esta verificação pode emitir boletos e enviar WhatsApp para os clientes ativados. Continuar?")) return;
+    if (!window.confirm("Esta verificação pode emitir cobranças Pix e enviar WhatsApp para os clientes ativados. Continuar?")) return;
     $("coRodar").disabled = true;
     coraEstado("Executando a agenda…");
     chamarCora("run", {}, 90).then(function (resultado) {

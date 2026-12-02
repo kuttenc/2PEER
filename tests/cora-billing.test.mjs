@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   billingIssueDate,
-  boletoInvoicePayload,
+  pixCopyPasteFromInvoice,
+  pixInvoicePayload,
   cycleDate,
   nextCycle,
   nextFutureDueDate,
@@ -69,22 +70,28 @@ test("renewal waits for every earlier invoice to be paid", () => {
   ], "2026-03-30"), null);
 });
 
-test("the Cora payload uses the customer's identity and requests only a bank slip", () => {
+test("the Cora payload uses the customer's identity and requests Pix only", () => {
   const invoice = {
     id: "46f7a6bb-6418-4bc8-96ad-4a6257aef171",
     amount_cents: 14990,
     due_date: "2026-12-10",
   };
   const payer = { customer_name: "Cliente de teste", customer_document: "529.982.247-25" };
-  const payload = boletoInvoicePayload(invoice, payer);
+  const payload = pixInvoicePayload(invoice, payer);
   assert.equal(payload.customer.name, payer.customer_name);
   assert.equal(payload.customer.document.identity, "52998224725");
-  assert.equal(payload.payment_forms[0], "BANK_SLIP");
+  assert.deepEqual(payload.payment_forms, ["PIX"]);
   assert.equal(payload.services[0].name, "Plano mensal 2PEER");
-  assert.throws(() => boletoInvoicePayload(invoice, {
+  assert.throws(() => pixInvoicePayload(invoice, {
     ...payer,
     customer_document: "11111111111",
   }));
+});
+
+test("Pix invoice response must include a copy-and-paste code", () => {
+  assert.equal(pixCopyPasteFromInvoice({ pix: { emv: " 000201pix-code " } }), "000201pix-code");
+  assert.throws(() => pixCopyPasteFromInvoice({ pix: { emv: " " } }), /Copia e Cola/);
+  assert.throws(() => pixCopyPasteFromInvoice({}), /Copia e Cola/);
 });
 
 test("payment status must match the Cora invoice, reference, amount, and total paid", () => {
