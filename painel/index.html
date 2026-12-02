@@ -774,15 +774,31 @@
           As respostas personalizadas são salvas na configuração do robô.
         </p>
         <div class="item">
-          <b>Como funciona a opção 1</b>
-          <p>O contato escolhe 1 → informa o nome → o chatbot cria a conta e tenta publicar a página pública → envia o link se a publicação funcionar → pergunta sobre equipe e fotos para continuar o cadastro.</p>
+          <b>Fluxo completo do menu inicial</b>
+          <p>Este menu é enviado quando o número ainda não é reconhecido e também quando a pessoa digita MENU.</p>
+          <ol>
+            <li><b>Opção 1 — cadastrar estabelecimento:</b> pede o nome, cria a conta, tenta publicar a página e só envia o link se a publicação funcionar; depois pergunta sobre equipe e fotos.</li>
+            <li><b>Opção 2 — pedir acesso:</b> pede o nome do funcionário e o estabelecimento; registra a solicitação para aprovação do responsável, sem liberar acesso automaticamente.</li>
+            <li><b>Opção 3 — consultar agenda:</b> procura horários futuros associados ao WhatsApp, mostra os encontrados e permite pedir cancelamento ou remarcação com confirmação.</li>
+            <li><b>Opção 4 — menu de controle:</b> mostra o menu configurado para o estabelecimento e oferece voltar ao cadastro ou pedir suporte.</li>
+            <li><b>FALAR COM SUPORTE:</b> registra uma solicitação para a equipe; não há atendente conectado em tempo real.</li>
+          </ol>
+          <p class="muted">Use os atalhos para ir direto às respostas editáveis de cada caminho:</p>
+          <div class="linha">
+            <button type="button" class="segundo" data-chatbot-scroll="cfMenuEntrada">Menu inicial</button>
+            <button type="button" class="segundo" data-chatbot-scroll="cfPerguntaNome">Opção 1</button>
+            <button type="button" class="segundo" data-chatbot-scroll="cfFuncionarioNome">Opção 2</button>
+            <button type="button" class="segundo" data-chatbot-scroll="cfClienteAgenda">Opção 3</button>
+            <button type="button" class="segundo" data-chatbot-scroll="cfMenuControle">Opção 4</button>
+            <button type="button" class="segundo" data-chatbot-scroll="cfSuporte">Suporte</button>
+          </div>
           <p class="muted">Se a publicação falhar, o chatbot não inventa um link: informa que o site não subiu e orienta a continuar o cadastro e tentar SITE depois.</p>
         </div>
       </div>
       <form id="formChatbotFluxo">
         <div class="card">
           <h2>Primeiro contato e opção 1 — cadastrar estabelecimento</h2>
-          <label for="cfMenuEntrada">Mensagem inicial / opção MENU</label>
+          <label for="cfMenuEntrada">Menu enviado a números não reconhecidos / resposta ao digitar MENU</label>
           <textarea id="cfMenuEntrada" rows="8" maxlength="4000" required></textarea>
           <label for="cfPerguntaNome">Pergunta do nome do estabelecimento</label>
           <textarea id="cfPerguntaNome" rows="2" maxlength="4000" required></textarea>
@@ -1282,6 +1298,6 @@
 </div>
 
 <script src="config.js?v=20261130-painel-destino"></script>
-<script src="app.js?v=20261201-fluxo-chatbot-route"></script>
+<script src="app.js?v=20261202-fluxo-chatbot-map"></script>
 </body>
 </html>

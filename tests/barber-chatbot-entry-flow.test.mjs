@@ -57,3 +57,26 @@ test("the chatbot flow hash is accepted by the panel router", () => {
   const routes = app.match(/var TELAS = \[([^\]]+)\]/)?.[1] || "";
   assert.match(routes, /"chatbot"/);
 });
+
+test("the initial menu flow makes all choices and their editable messages discoverable", () => {
+  for (const step of [
+    "Fluxo completo do menu inicial",
+    "Opção 1 — cadastrar estabelecimento",
+    "Opção 2 — pedir acesso",
+    "Opção 3 — consultar agenda",
+    "Opção 4 — menu de controle",
+    "FALAR COM SUPORTE",
+  ]) assert.ok(html.includes(step), `flow map must include ${step}`);
+  for (const target of [
+    "cfMenuEntrada",
+    "cfPerguntaNome",
+    "cfFuncionarioNome",
+    "cfClienteAgenda",
+    "cfMenuControle",
+    "cfSuporte",
+  ]) {
+    assert.ok(html.includes(`data-chatbot-scroll="${target}"`), `${target} has a shortcut`);
+    assert.ok(html.includes(`id="${target}"`), `${target} is a real editable field`);
+  }
+  assert.match(app, /data-chatbot-scroll/);
+});

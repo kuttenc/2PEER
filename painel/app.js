@@ -2993,6 +2993,13 @@
 
   CARREGA.chatbot = carregarFluxoChatbot;
 
+  Array.prototype.forEach.call(document.querySelectorAll("[data-chatbot-scroll]"), function (botao) {
+    botao.addEventListener("click", function () {
+      var alvo = document.getElementById(botao.getAttribute("data-chatbot-scroll"));
+      if (alvo) alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  });
+
   $("formChatbotFluxo").addEventListener("submit", function (evento) {
     evento.preventDefault();
     var botao = evento.target.querySelector('button[type="submit"]');
