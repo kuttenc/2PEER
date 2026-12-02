@@ -52,3 +52,8 @@ test("every editable entry message is persisted and exposed in the flow editor",
   assert.match(html, /id="formChatbotFluxo"/);
   assert.match(app, /CARREGA\.chatbot = carregarFluxoChatbot/);
 });
+
+test("the chatbot flow hash is accepted by the panel router", () => {
+  const routes = app.match(/var TELAS = \[([^\]]+)\]/)?.[1] || "";
+  assert.match(routes, /"chatbot"/);
+});

@@ -275,7 +275,7 @@
 
   // ------------------------------------------------------------------ rotas
 
-  var TELAS = ["inicio", "config", "avisos", "acessos", "fila", "recuperacao", "clientes", "deletar", "links", "chat", "chatbarbearia", "clientesbarbearia", "bloqueados", "senha", "apagar"];
+  var TELAS = ["inicio", "config", "avisos", "acessos", "fila", "recuperacao", "clientes", "deletar", "links", "chat", "chatbarbearia", "chatbot", "clientesbarbearia", "bloqueados", "senha", "apagar"];
   var CARREGA = {};
   var TELA_ATUAL = "inicio";
 
