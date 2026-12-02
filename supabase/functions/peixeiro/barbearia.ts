@@ -58,6 +58,105 @@ const PAGINA_CONTAS = 900;
 
 // ------------------------------------------------------------------- os textos do robô
 
+const MENSAGENS_ENTRADA_PADRAO = {
+  entrada_menu:
+    "Oi! Ainda não reconheço este número. Quer conhecer as funções? Digite MENU.\n" +
+    "Ou escolha uma opção:\n" +
+    "1 — Tenho um estabelecimento e quero cadastrar\n" +
+    "2 — Trabalho em um estabelecimento e quero pedir acesso\n" +
+    "3 — Sou cliente e quero consultar ou mudar meu horário\n" +
+    "4 — Quero conhecer o menu de controle\n\n" +
+    "Se precisar de atendimento, digite FALAR COM SUPORTE.",
+  entrada_pergunta_nome: "Qual é o nome do seu estabelecimento?",
+  entrada_nome_invalido: "Mande o nome do estabelecimento com pelo menos duas letras.",
+  entrada_cadastro_erro: "Não consegui concluir o cadastro. Confira o número e tente novamente.",
+  entrada_cadastro_publicado:
+    "Cadastro iniciado para {nome}. Seu teste já começou.\n\n" +
+    "Sua página foi criada: {site}\n" +
+    "Dê uma olhada e continue a criação por aqui no WhatsApp.\n\n" +
+    "Agora me diga como funciona a equipe:\n{pergunta_equipe}",
+  entrada_cadastro_pendente:
+    "Cadastro iniciado para {nome}. Seu teste já começou, mas não consegui publicar o site agora.\n" +
+    "Pode continuar a criação por aqui; envie SITE depois para tentar publicar novamente.\n\n" +
+    "Agora me diga como funciona a equipe:\n{pergunta_equipe}",
+  entrada_pergunta_equipe:
+    "Como funciona a equipe?\n" +
+    "1 — Eu trabalho sozinho\n" +
+    "2 — Eu sou o dono e divido o lucro com funcionários\n" +
+    "3 — Trabalha uma equipe, mas eu mesmo cuido da contabilidade",
+  entrada_equipe_invalida:
+    "Responda 1, 2 ou 3:\n" +
+    "1 — Trabalho sozinho\n2 — Divido lucro com funcionários\n3 — Tenho equipe e cuido da contabilidade",
+  entrada_pergunta_fotos:
+    "Como você quer a página pública?\n" +
+    "1 — Mostrar somente fotos da barbearia\n" +
+    "2 — Mostrar fotos da barbearia e dos barbeiros\n" +
+    "3 — Criar a página sem fotos por enquanto",
+  entrada_foto_salao:
+    "Tudo bem. Agora mande uma foto da fachada ou do salão. Eu publico no endereço da página.\n\n" +
+    "Depois pode enviar mais fotos, uma por vez.",
+  entrada_foto_profissionais:
+    "Ótimo. Primeiro mande uma foto da fachada ou do salão.\n" +
+    "Depois cadastre cada barbeiro assim:\n" +
+    "  FUNCIONARIO Fabio 11989346164\n" +
+    "  FOTO DO Fabio\n" +
+    "Mande a foto do profissional logo depois desse comando.\n\n" +
+    "Digite /menu pagina para ver todas as opções.",
+  entrada_sem_fotos:
+    "Certo. Você pode adicionar fotos depois:\n" +
+    "  FOTO — envia uma foto da barbearia\n" +
+    "  FUNCIONARIO Nome telefone — cadastra um profissional\n" +
+    "  FOTO DO Nome — envia a foto do profissional\n\n{menu}",
+  entrada_menu_controle:
+    "Menu de controle do estabelecimento:\n{menu}\n\n" +
+    "Para começar o cadastro, digite 1. Para pedir ajuda, digite FALAR COM SUPORTE.",
+  entrada_funcionario_nome: "Qual é o seu nome?",
+  entrada_nome_funcionario_invalido: "Mande seu nome com pelo menos duas letras.",
+  entrada_funcionario_estabelecimento:
+    "Qual é o nome do estabelecimento? Se souber, inclua também o telefone do responsável.",
+  entrada_funcionario_registrado:
+    "Pedido registrado. Por segurança, seu número não ganhou acesso automaticamente. " +
+    "Peça ao responsável pelo estabelecimento para aprovar seu vínculo.",
+  entrada_suporte:
+    "Registrei seu pedido para a equipe. Não há um atendente conectado a esta conversa agora; " +
+    "o responsável poderá ver a solicitação no painel.",
+  entrada_cliente_indisponivel:
+    "A consulta de horários ainda não está ativada. Digite FALAR COM SUPORTE para pedir ajuda.",
+  entrada_cliente_sem_agenda:
+    "Não encontrei horário futuro marcado com este número. Confira se usou o mesmo WhatsApp do agendamento " +
+    "ou digite FALAR COM SUPORTE.",
+  entrada_cliente_agenda: "Encontrei estes horários:\n{horarios}\n\n" +
+    "Para mudar: REMARCAR número dia e hora (ex.: REMARCAR 1 amanhã 14h).\n" +
+    "Para cancelar: CANCELAR número. Digite MENU para voltar.",
+  entrada_cliente_reconhecido:
+    "Encontrei um cadastro de cliente associado a {estabelecimentos}. " +
+    "Digite 3 para consultar um horário futuro, cancelar ou pedir remarcação. Digite MENU para ver as outras opções.",
+  entrada_cliente_agenda_ajuda:
+    "Use REMARCAR número dia e hora (ex.: REMARCAR 1 amanhã 14h) ou CANCELAR número. Digite MENU para voltar.",
+  entrada_cliente_horario_mudou: "Esse horário já não está disponível para alteração. Digite MENU para consultar novamente.",
+  entrada_cliente_contato_estabelecimento:
+    "Não consegui confirmar com o estabelecimento. Entre em contato diretamente com ele para concluir a alteração.",
+  entrada_cliente_cancelamento_confirmacao:
+    "Confirma cancelar {estabelecimento} em {data_hora}? Responda SIM ou NÃO.",
+  entrada_cliente_cancelado: "Seu horário foi cancelado. Se precisar, digite MENU para voltar às opções.",
+  entrada_cliente_cancelamento_falhou:
+    "Seu horário foi cancelado, mas não consegui avisar o estabelecimento. Entre em contato com ele para confirmar.",
+  entrada_cliente_horario_invalido: "Esse horário não é válido. Digite MENU e tente novamente.",
+  entrada_cliente_horario_indisponivel:
+    "Esse horário acabou de ficar indisponível. Digite MENU para consultar as opções novamente.",
+  entrada_cliente_alteracao_cancelada: "Tudo bem, não alterei seu horário. Digite MENU para ver as opções.",
+  entrada_cliente_confirmacao: "Responda SIM para confirmar ou NÃO para desistir.",
+  entrada_cliente_numero_invalido: "Número não encontrado. Digite MENU para consultar de novo.",
+  entrada_cliente_remarcacao_invalida: "Não entendi o novo dia e horário. Exemplo: REMARCAR 1 amanhã 14h.",
+  entrada_cliente_remarcar_confirmacao:
+    "Confirma mudar para {estabelecimento} em {data} às {hora}? Responda SIM ou NÃO.",
+  entrada_cliente_remarcado: "Pronto, seu horário foi remarcado para {data} às {hora}.",
+  entrada_cliente_remarcacao_falhou:
+    "Seu horário foi remarcado para {data} às {hora}, mas não consegui avisar o estabelecimento. Entre em contato com ele para confirmar.",
+} as const;
+
+type CampoMensagemEntrada = keyof typeof MENSAGENS_ENTRADA_PADRAO;
+
 export type Textos = {
   ativo: boolean;
   responder_controle: boolean;
@@ -77,11 +176,24 @@ export type Textos = {
   aviso_novo_site: string;
   ajuda_funcionario: string;
   renovar_admin_telefone: string;
-};
+} & Record<CampoMensagemEntrada, string>;
 
 const COLUNAS_TEXTOS = `ativo, responder_controle, dias_retencao, trial_dias, lembrete_hora,
   menu, abordagem, boas_vindas, lembrete, aviso_cliente, msg_interesse, msg_vencido,
-  boas_vindas_site, aviso_novo_site, ajuda_funcionario, renovar_admin_telefone`;
+  boas_vindas_site, aviso_novo_site, ajuda_funcionario, renovar_admin_telefone,
+  ${Object.keys(MENSAGENS_ENTRADA_PADRAO).join(", ")}`;
+
+function mensagemEntrada(
+  textos: Textos,
+  campo: CampoMensagemEntrada,
+  variaveis: Record<string, string> = {},
+): string {
+  let mensagem = String(textos[campo] || MENSAGENS_ENTRADA_PADRAO[campo]);
+  for (const [nome, valor] of Object.entries(variaveis)) {
+    mensagem = mensagem.replaceAll(`{${nome}}`, valor);
+  }
+  return mensagem;
+}
 
 export async function obterTextos(): Promise<Textos> {
   const linha = await consultar1(`select ${COLUNAS_TEXTOS} from public.barber_config where id = 1`);
@@ -92,7 +204,12 @@ export async function obterTextos(): Promise<Textos> {
       aviso_cliente: "", msg_interesse: "", msg_vencido: "",
       boas_vindas_site: "", aviso_novo_site: "", ajuda_funcionario: "",
       renovar_admin_telefone: "",
+      ...MENSAGENS_ENTRADA_PADRAO,
     };
+  }
+  const mensagens: Record<CampoMensagemEntrada, string> = { ...MENSAGENS_ENTRADA_PADRAO };
+  for (const campo of Object.keys(MENSAGENS_ENTRADA_PADRAO) as CampoMensagemEntrada[]) {
+    mensagens[campo] = String(linha[campo] || MENSAGENS_ENTRADA_PADRAO[campo]);
   }
   return {
     ativo: Boolean(linha.ativo),
@@ -111,6 +228,7 @@ export async function obterTextos(): Promise<Textos> {
     aviso_novo_site: String(linha.aviso_novo_site || ""),
     ajuda_funcionario: String(linha.ajuda_funcionario || ""),
     renovar_admin_telefone: String(linha.renovar_admin_telefone || ""),
+    ...mensagens,
   };
 }
 
@@ -128,6 +246,11 @@ export async function salvarTextos(campos: Bruto): Promise<{ ok: boolean; error?
     if (!(chave in campos)) continue;
     set.push(`${chave} = ${proxima()}`);
     valores.push(String(campos[chave] ?? ""));
+  }
+  for (const chave of Object.keys(MENSAGENS_ENTRADA_PADRAO) as CampoMensagemEntrada[]) {
+    if (!(chave in campos)) continue;
+    set.push(`${chave} = ${proxima()}`);
+    valores.push(String(campos[chave] ?? "").slice(0, 4000));
   }
   if ("renovar_admin_telefone" in campos) {
     const bruto = String(campos.renovar_admin_telefone ?? "").trim();
@@ -1979,15 +2102,6 @@ export async function registrarInteresse(
 
 type EstadoEntrada = { estado: string; dados: Bruto };
 
-const MENU_ENTRADA =
-  "Oi! Ainda não reconheço este número. Quer conhecer as funções? Digite MENU.\n" +
-  "Ou escolha uma opção:\n" +
-  "1 — Tenho um estabelecimento e quero cadastrar\n" +
-  "2 — Trabalho em um estabelecimento e quero pedir acesso\n" +
-  "3 — Sou cliente e quero consultar ou mudar meu horário\n" +
-  "4 — Quero conhecer o menu de controle\n\n" +
-  "Se precisar de atendimento, digite FALAR COM SUPORTE.";
-
 const MENU_CONTROLE_PADRAO =
   "NOVO — registrar um serviço prestado ou uma venda\n" +
   "SAIDA — registrar uma despesa\n" +
@@ -2109,14 +2223,12 @@ async function confirmarAcaoCliente(
   );
   if (!agendamento) {
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Esse horário já não está disponível para alteração. Digite MENU para consultar novamente.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_mudou"),
       conf, textos, "cliente_agenda_atualizada");
   }
   if (await estaBloqueado(barbearia)) {
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Não consegui confirmar com o estabelecimento. Entre em contato diretamente com ele para concluir a alteração.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_contato_estabelecimento"),
       conf, textos, "cliente_contato_estabelecimento");
   }
 
@@ -2132,8 +2244,7 @@ async function confirmarAcaoCliente(
     );
     if (!atualizado) {
       await apagarEstadoEntrada(telefone);
-      return await responderEntrada(telefone,
-        "Esse horário mudou antes de eu concluir. Digite MENU para consultar novamente.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_mudou"),
         conf, textos, "cliente_agenda_atualizada");
     }
     const aviso = `Cancelamento solicitado pelo cliente ${formatarTelefone(telefone)}: horário ${Number(atualizado.numero || 0)} (${String(atualizado.servico || "serviço")}).`;
@@ -2143,10 +2254,8 @@ async function confirmarAcaoCliente(
         `cliente-cancelamento-${barbearia}-${Date.now()}-${aleatorio(4)}`, textos.dias_retencao);
     }
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      notificado.ok
-        ? "Seu horário foi cancelado. Se precisar, digite MENU para voltar às opções."
-        : "Seu horário foi cancelado, mas não consegui avisar o estabelecimento. Entre em contato com ele para confirmar.",
+    return await responderEntrada(telefone, mensagemEntrada(textos,
+      notificado.ok ? "entrada_cliente_cancelado" : "entrada_cliente_cancelamento_falhou"),
       conf, textos, "cliente_cancelado");
   }
 
@@ -2154,8 +2263,7 @@ async function confirmarAcaoCliente(
   const novoHorario = new Date(novoIso);
   if (!Number.isFinite(novoHorario.getTime()) || novoHorario <= agora) {
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Esse horário não é válido. Digite MENU e tente novamente.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_invalido"),
       conf, textos, "cliente_remarcacao_invalida");
   }
   const rel = relogio(novoHorario);
@@ -2166,8 +2274,7 @@ async function confirmarAcaoCliente(
   const disponibilidade = await vagasDoDia(barbearia, diaIso, duracao, funcionarioId || funcionario, agora);
   if (disponibilidade.fechado || !disponibilidade.vagas.includes(horaDe(novoHorario))) {
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Esse horário acabou de ficar indisponível. Digite MENU para consultar as opções novamente.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_indisponivel"),
       conf, textos, "cliente_horario_indisponivel");
   }
 
@@ -2196,8 +2303,7 @@ async function confirmarAcaoCliente(
   );
   if (!atualizado) {
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Esse horário acabou de ficar indisponível. Digite MENU para consultar as opções novamente.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_indisponivel"),
       conf, textos, "cliente_horario_indisponivel");
   }
   const aviso = `Remarcação solicitada pelo cliente ${formatarTelefone(telefone)}: horário ${Number(atualizado.numero || 0)} ` +
@@ -2208,10 +2314,10 @@ async function confirmarAcaoCliente(
       `cliente-remarcacao-${barbearia}-${Date.now()}-${aleatorio(4)}`, textos.dias_retencao);
   }
   await apagarEstadoEntrada(telefone);
-  return await responderEntrada(telefone,
-    notificado.ok
-      ? `Pronto, seu horário foi remarcado para ${dataDe(novoHorario)} às ${horaDe(novoHorario)}.`
-      : `Seu horário foi remarcado para ${dataDe(novoHorario)} às ${horaDe(novoHorario)}, mas não consegui avisar o estabelecimento. Entre em contato com ele para confirmar.`,
+  return await responderEntrada(telefone, mensagemEntrada(textos,
+    notificado.ok ? "entrada_cliente_remarcado" : "entrada_cliente_remarcacao_falhou", {
+      data: dataDe(novoHorario), hora: horaDe(novoHorario),
+    }),
     conf, textos, "cliente_remarcado");
 }
 
@@ -2227,13 +2333,12 @@ async function processarEntrada(
 
   if (entrada === "menu" || entrada === "voltar") {
     await salvarEstadoEntrada(telefone, "menu");
-    return await responderEntrada(telefone, MENU_ENTRADA, conf, textos, "menu_entrada");
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_menu"), conf, textos, "menu_entrada");
   }
   if (/^falar com suporte$/.test(entrada)) {
     await salvarSolicitacao(telefone, `SUPORTE: ${String(bruto || "").trim()}`);
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Registrei seu pedido para a equipe. Não há um atendente conectado a esta conversa agora; o responsável poderá ver a solicitação no painel.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_suporte"),
       conf, textos, "suporte_solicitado");
   }
   if ((entrada === "nao" || entrada === "n") && estado.estado === "menu") {
@@ -2254,10 +2359,10 @@ async function processarEntrada(
     }
     if (entrada === "nao" || entrada === "n") {
       await apagarEstadoEntrada(telefone);
-      return await responderEntrada(telefone, "Tudo bem, não alterei seu horário. Digite MENU para ver as opções.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_alteracao_cancelada"),
         conf, textos, "cliente_alteracao_cancelada");
     }
-    return await responderEntrada(telefone, "Responda SIM para confirmar ou NÃO para desistir.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_confirmacao"),
       conf, textos, "cliente_confirmacao");
   }
 
@@ -2266,63 +2371,62 @@ async function processarEntrada(
       entrada === "quero testar" || entrada.startsWith("quero testar ") ||
       entrada === "teste gratis" || entrada === "testar") {
       await salvarEstadoEntrada(telefone, "novo_estabelecimento_nome");
-      return await responderEntrada(telefone, "Qual é o nome do seu estabelecimento?", conf, textos, "cadastro_estabelecimento");
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_pergunta_nome"),
+        conf, textos, "cadastro_estabelecimento");
     }
     if (entrada === "2" || entrada.startsWith("2 ")) {
       await salvarEstadoEntrada(telefone, "funcionario_nome");
-      return await responderEntrada(telefone, "Qual é o seu nome?", conf, textos, "pedido_funcionario");
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_funcionario_nome"),
+        conf, textos, "pedido_funcionario");
     }
     if (entrada === "3" || entrada.startsWith("3 ")) {
       if (!(await tabelasDeEstabelecimento())) {
-        return await responderEntrada(telefone,
-          "A consulta de horários ainda não está ativada. Digite FALAR COM SUPORTE para pedir ajuda.",
+        return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_indisponivel"),
           conf, textos, "cliente_agenda_indisponivel");
       }
       const agenda = await agendamentosDoCliente(telefone);
       if (!agenda.length) {
-        return await responderEntrada(telefone,
-          "Não encontrei horário futuro marcado com este número. Confira se usou o mesmo WhatsApp do agendamento ou digite FALAR COM SUPORTE.",
+        return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_sem_agenda"),
           conf, textos, "cliente_sem_agenda");
       }
       await salvarEstadoEntrada(telefone, "cliente_agenda", { agenda });
-      return await responderEntrada(telefone,
-        "Encontrei estes horários:\n" + agenda.map(itemAgendaEntrada).join("\n") +
-        "\n\nPara mudar: REMARCAR número dia e hora (ex.: REMARCAR 1 amanhã 14h).\n" +
-        "Para cancelar: CANCELAR número. Digite MENU para voltar.",
-        conf, textos, "cliente_agenda");
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_agenda", {
+        horarios: agenda.map(itemAgendaEntrada).join("\n"),
+      }), conf, textos, "cliente_agenda");
     }
     if (entrada === "4" || entrada.startsWith("4 ")) {
-      return await responderEntrada(telefone,
-        `Menu de controle do estabelecimento:\n${MENU_CONTROLE_PADRAO}\n\n` +
-        "Para começar o cadastro, digite 1. Para pedir ajuda, digite FALAR COM SUPORTE.",
-        conf, textos, "menu_controle");
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_menu_controle", {
+        menu: textos.menu || MENU_CONTROLE_PADRAO,
+      }), conf, textos, "menu_controle");
     }
     await salvarEstadoEntrada(telefone, "menu");
-    return await responderEntrada(telefone, MENU_ENTRADA, conf, textos, "menu_entrada");
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_menu"), conf, textos, "menu_entrada");
   }
 
   if (estado.estado === "novo_estabelecimento_nome") {
     const nome = String(bruto || "").trim().slice(0, 120);
     if (nome.length < 2) {
-      return await responderEntrada(telefone, "Mande o nome do estabelecimento com pelo menos duas letras.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_nome_invalido"),
         conf, textos, "cadastro_estabelecimento_nome");
     }
     const criado = await adicionarBarbeiro(telefone, nome, "", textos.trial_dias);
     if (!criado.ok || !criado.conta) {
-      return await responderEntrada(telefone, "Não consegui concluir o cadastro. Confira o número e tente novamente.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cadastro_erro"),
         conf, textos, "cadastro_estabelecimento_erro");
     }
+    const pagina = await publicarPagina(telefone);
     await salvarEstadoEntrada(telefone, "novo_estabelecimento_equipe", {
       nome,
       telefone_conta: telefone,
     });
-    return await responderEntrada(telefone,
-      `Cadastro iniciado para ${nome}. Seu teste já começou.\n\n` +
-      "Agora me diga como funciona a equipe:\n" +
-      "1 — Eu trabalho sozinho\n" +
-      "2 — Eu sou o dono e divido o lucro com funcionários\n" +
-      "3 — Trabalha uma equipe, mas eu mesmo cuido da contabilidade",
-      conf, textos, "onboarding_equipe");
+    const mensagem = pagina.ok
+      ? mensagemEntrada(textos, "entrada_cadastro_publicado", {
+        nome, site: pagina.url || "", pergunta_equipe: mensagemEntrada(textos, "entrada_pergunta_equipe"),
+      })
+      : mensagemEntrada(textos, "entrada_cadastro_pendente", {
+        nome, pergunta_equipe: mensagemEntrada(textos, "entrada_pergunta_equipe"),
+      });
+    return await responderEntrada(telefone, mensagem, conf, textos, "onboarding_equipe");
   }
 
   if (estado.estado === "novo_estabelecimento_equipe") {
@@ -2334,8 +2438,7 @@ async function processarEntrada(
       divide = true;
     } else if (entrada === "3" || entrada.startsWith("3 ")) modelo = "equipe_dono_contabilidade";
     else {
-      return await responderEntrada(telefone,
-        "Responda 1, 2 ou 3:\n1 — Trabalho sozinho\n2 — Divido lucro com funcionários\n3 — Tenho equipe e cuido da contabilidade",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_equipe_invalida"),
         conf, textos, "onboarding_equipe");
     }
     await consultar(
@@ -2349,11 +2452,7 @@ async function processarEntrada(
       modelo,
       divide_lucro: divide,
     });
-    return await responderEntrada(telefone,
-      "Como você quer a página pública?\n" +
-      "1 — Mostrar somente fotos da barbearia\n" +
-      "2 — Mostrar fotos da barbearia e dos barbeiros\n" +
-      "3 — Criar a página sem fotos por enquanto",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_pergunta_fotos"),
       conf, textos, "onboarding_fotos");
   }
 
@@ -2362,44 +2461,35 @@ async function processarEntrada(
       await consultar(`update public.barber_contas set mostra_barbeiro = false, atualizado_em = now() where telefone = $1`, [telefone]);
       await salvarEstadoEntrada(telefone, "novo_estabelecimento_foto_salao");
       await gravarPendencia(telefone, "foto", { destino: "salao" });
-      return await responderEntrada(telefone,
-        "Tudo bem. Agora mande uma foto da fachada ou do salão. Eu publico no endereço da página.\n\nDepois pode enviar mais fotos, uma por vez.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_foto_salao"),
         conf, textos, "onboarding_solicita_foto");
     }
     if (entrada === "2" || entrada.startsWith("2 ")) {
       await consultar(`update public.barber_contas set mostra_barbeiro = true, atualizado_em = now() where telefone = $1`, [telefone]);
       await salvarEstadoEntrada(telefone, "novo_estabelecimento_foto_salao");
       await gravarPendencia(telefone, "foto", { destino: "salao" });
-      return await responderEntrada(telefone,
-        "Ótimo. Primeiro mande uma foto da fachada ou do salão.\nDepois cadastre cada barbeiro assim:\n" +
-        "  FUNCIONARIO Fabio 11989346164\n" +
-        "  FOTO DO Fabio\n" +
-        "Mande a foto do profissional logo depois desse comando.\n\nDigite /menu pagina para ver todas as opções.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_foto_profissionais"),
         conf, textos, "onboarding_fotos_profissionais");
     }
     if (entrada === "3" || entrada.startsWith("3 ")) {
       await consultar(`update public.barber_contas set mostra_barbeiro = true, atualizado_em = now() where telefone = $1`, [telefone]);
       await apagarEstadoEntrada(telefone);
       const menu = textos.menu || MENU_CONTROLE_PADRAO;
-      return await responderEntrada(telefone,
-        `Certo. Você pode adicionar fotos depois:\n  FOTO — envia uma foto da barbearia\n` +
-        `  FUNCIONARIO Nome telefone — cadastra um profissional\n  FOTO DO Nome — envia a foto do profissional\n\n${menu}`,
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_sem_fotos", { menu }),
         conf, textos, "estabelecimento_cadastrado");
     }
-    return await responderEntrada(telefone,
-      "Responda 1 para fotos só da barbearia, 2 para profissionais ou 3 para começar sem fotos.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_pergunta_fotos"),
       conf, textos, "onboarding_fotos");
   }
 
   if (estado.estado === "funcionario_nome") {
     const nome = String(bruto || "").trim().slice(0, 80);
     if (nome.length < 2) {
-      return await responderEntrada(telefone, "Mande seu nome com pelo menos duas letras.",
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_nome_funcionario_invalido"),
         conf, textos, "pedido_funcionario_nome");
     }
     await salvarEstadoEntrada(telefone, "funcionario_estabelecimento", { nome });
-    return await responderEntrada(telefone,
-      "Qual é o nome do estabelecimento? Se souber, inclua também o telefone do responsável.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_funcionario_estabelecimento"),
       conf, textos, "pedido_funcionario_estabelecimento");
   }
 
@@ -2411,8 +2501,7 @@ async function processarEntrada(
       (telefoneDono.length >= 10 ? ` | Telefone informado: ${telefoneDono}` : "");
     await salvarSolicitacao(telefone, dados);
     await apagarEstadoEntrada(telefone);
-    return await responderEntrada(telefone,
-      "Pedido registrado. Por segurança, seu número não ganhou acesso automaticamente. Peça ao responsável pelo estabelecimento para aprovar seu vínculo.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_funcionario_registrado"),
       conf, textos, "pedido_funcionario_registrado");
   }
 
@@ -2421,22 +2510,24 @@ async function processarEntrada(
     const cancelar = /^cancelar\s+(\d+)$/.exec(entrada);
     if (cancelar) {
       const item = agenda[Number(cancelar[1]) - 1];
-      if (!item) return await responderEntrada(telefone, "Número não encontrado. Digite MENU para consultar de novo.",
+      if (!item) return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_numero_invalido"),
         conf, textos, "cliente_numero_invalido");
       await salvarEstadoEntrada(telefone, "cliente_confirmar_cancelamento",
         { id: Number(item.id), barbearia: String(item.barbearia), acao: "cancelar" });
-      return await responderEntrada(telefone,
-        `Confirma cancelar ${item.estabelecimento || "o estabelecimento"} em ${formatarBrasilia(new Date(String(item.data_hora)))}? Responda SIM ou NÃO.`,
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_cancelamento_confirmacao", {
+        estabelecimento: String(item.estabelecimento || "o estabelecimento"),
+        data_hora: formatarBrasilia(new Date(String(item.data_hora))),
+      }),
         conf, textos, "cliente_confirmar_cancelamento");
     }
     const remarcar = /^remarcar\s+(\d+)\s+(.+)$/.exec(entrada);
     if (remarcar) {
       const item = agenda[Number(remarcar[1]) - 1];
-      if (!item) return await responderEntrada(telefone, "Número não encontrado. Digite MENU para consultar de novo.",
+      if (!item) return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_numero_invalido"),
         conf, textos, "cliente_numero_invalido");
       const quando = lerQuando(remarcar[2], new Date());
       if (!quando.instant || quando.instant <= new Date()) {
-        return await responderEntrada(telefone, "Não entendi o novo dia e horário. Exemplo: REMARCAR 1 amanhã 14h.",
+        return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_remarcacao_invalida"),
           conf, textos, "cliente_horario_invalido");
       }
       const rel = relogio(quando.instant);
@@ -2446,25 +2537,26 @@ async function processarEntrada(
         Number(item.funcionario_id || 0) || String(item.funcionario_telefone || ""), new Date(),
       );
       if (disponibilidade.fechado || !disponibilidade.vagas.includes(horaDe(quando.instant))) {
-        return await responderEntrada(telefone,
-          "Esse horário não está livre. Escolha um horário disponível no estabelecimento e tente novamente.",
+        return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_horario_indisponivel"),
           conf, textos, "cliente_horario_indisponivel");
       }
       await salvarEstadoEntrada(telefone, "cliente_confirmar_remarcacao", {
         id: Number(item.id), barbearia: String(item.barbearia), novo_horario: quando.instant.toISOString(),
         acao: "remarcar",
       });
-      return await responderEntrada(telefone,
-        `Confirma mudar para ${item.estabelecimento || "o estabelecimento"} em ${dataDe(quando.instant)} às ${horaDe(quando.instant)}? Responda SIM ou NÃO.`,
+      return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_remarcar_confirmacao", {
+        estabelecimento: String(item.estabelecimento || "o estabelecimento"),
+        data: dataDe(quando.instant),
+        hora: horaDe(quando.instant),
+      }),
         conf, textos, "cliente_confirmar_remarcacao");
     }
-    return await responderEntrada(telefone,
-      "Use REMARCAR número dia e hora (ex.: REMARCAR 1 amanhã 14h) ou CANCELAR número. Digite MENU para voltar.",
+    return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_cliente_agenda_ajuda"),
       conf, textos, "cliente_agenda_ajuda");
   }
 
   await salvarEstadoEntrada(telefone, "menu");
-  return await responderEntrada(telefone, MENU_ENTRADA, conf, textos, "menu_entrada");
+  return await responderEntrada(telefone, mensagemEntrada(textos, "entrada_menu"), conf, textos, "menu_entrada");
 }
 
 export async function listarInteressados(limite = 300): Promise<Bruto[]> {
@@ -3810,20 +3902,20 @@ export async function rotearWebhook(bruto: Bruto, chave: string): Promise<{ stat
         .trim();
       if (entrada === "quero testar" || entrada === "testar" || entrada.startsWith("quero testar ")) {
         await salvarEstadoEntrada(m.telefone, "novo_estabelecimento_nome");
-        return await responderEntrada(m.telefone,
-          "Perfeito. Qual é o nome do seu estabelecimento?",
+        return await responderEntrada(m.telefone, mensagemEntrada(textos, "entrada_pergunta_nome"),
           conf, textos, "cadastro_estabelecimento");
       }
       if (estabelecimentosCliente.length && entrada !== "menu" && entrada !== "falar com suporte" &&
         entrada !== "nao" && entrada !== "n") {
-        return await responderEntrada(m.telefone,
-          `Encontrei um cadastro de cliente associado a ${estabelecimentosCliente.join(", ")}. ` +
-          "Digite 3 para consultar um horário futuro, cancelar ou pedir remarcação. Digite MENU para ver as outras opções.",
+        return await responderEntrada(m.telefone, mensagemEntrada(textos, "entrada_cliente_reconhecido", {
+          estabelecimentos: estabelecimentosCliente.join(", "),
+        }),
           conf, textos, "cliente_reconhecido");
       }
       if (entrada !== "controle" && entrada !== "falar com suporte" && entrada !== "menu" &&
         entrada !== "nao" && entrada !== "n") {
-        return await responderEntrada(m.telefone, MENU_ENTRADA, conf, textos, "menu_entrada");
+        return await responderEntrada(m.telefone, mensagemEntrada(textos, "entrada_menu"),
+          conf, textos, "menu_entrada");
       }
     }
     return await processarEntrada(m.telefone, m.texto, conf, textos, estado);

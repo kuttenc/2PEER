@@ -2941,6 +2941,72 @@
     el.className = erro ? "muted verm" : "muted";
   }
 
+  var CF_CAMPOS = [
+    ["cfMenu", "menu"],
+    ["cfMenuEntrada", "entrada_menu"],
+    ["cfPerguntaNome", "entrada_pergunta_nome"],
+    ["cfNomeInvalido", "entrada_nome_invalido"],
+    ["cfCadastroErro", "entrada_cadastro_erro"],
+    ["cfCadastroPublicado", "entrada_cadastro_publicado"],
+    ["cfCadastroPendente", "entrada_cadastro_pendente"],
+    ["cfPerguntaEquipe", "entrada_pergunta_equipe"],
+    ["cfEquipeInvalida", "entrada_equipe_invalida"],
+    ["cfPerguntaFotos", "entrada_pergunta_fotos"],
+    ["cfFotoSalao", "entrada_foto_salao"],
+    ["cfFotoProfissionais", "entrada_foto_profissionais"],
+    ["cfSemFotos", "entrada_sem_fotos"],
+    ["cfMenuControle", "entrada_menu_controle"],
+    ["cfFuncionarioNome", "entrada_funcionario_nome"],
+    ["cfNomeFuncionarioInvalido", "entrada_nome_funcionario_invalido"],
+    ["cfFuncionarioEstabelecimento", "entrada_funcionario_estabelecimento"],
+    ["cfFuncionarioRegistrado", "entrada_funcionario_registrado"],
+    ["cfSuporte", "entrada_suporte"],
+    ["cfClienteIndisponivel", "entrada_cliente_indisponivel"],
+    ["cfClienteSemAgenda", "entrada_cliente_sem_agenda"],
+    ["cfClienteAgenda", "entrada_cliente_agenda"],
+    ["cfClienteReconhecido", "entrada_cliente_reconhecido"],
+    ["cfClienteAgendaAjuda", "entrada_cliente_agenda_ajuda"],
+    ["cfClienteHorarioMudou", "entrada_cliente_horario_mudou"],
+    ["cfClienteContatoFalhou", "entrada_cliente_contato_estabelecimento"],
+    ["cfClienteCancelamentoConfirmacao", "entrada_cliente_cancelamento_confirmacao"],
+    ["cfClienteCancelado", "entrada_cliente_cancelado"],
+    ["cfClienteCancelamentoFalhou", "entrada_cliente_cancelamento_falhou"],
+    ["cfClienteHorarioInvalido", "entrada_cliente_horario_invalido"],
+    ["cfClienteHorarioIndisponivel", "entrada_cliente_horario_indisponivel"],
+    ["cfClienteAlteracaoCancelada", "entrada_cliente_alteracao_cancelada"],
+    ["cfClienteConfirmacao", "entrada_cliente_confirmacao"],
+    ["cfClienteNumeroInvalido", "entrada_cliente_numero_invalido"],
+    ["cfClienteRemarcacaoInvalida", "entrada_cliente_remarcacao_invalida"],
+    ["cfClienteRemarcarConfirmacao", "entrada_cliente_remarcar_confirmacao"],
+    ["cfClienteRemarcado", "entrada_cliente_remarcado"],
+    ["cfClienteRemarcacaoFalhou", "entrada_cliente_remarcacao_falhou"],
+  ];
+
+  function carregarFluxoChatbot() {
+    chamar("barb_ver", {}, 45).then(function (d) {
+      if (!d.ok) { bbAviso("cfFluxoEstado", mensagemDetalhada(d), true); return; }
+      CF_CAMPOS.forEach(function (campo) {
+        $(campo[0]).value = texto(d[campo[1]]);
+      });
+    });
+  }
+
+  CARREGA.chatbot = carregarFluxoChatbot;
+
+  $("formChatbotFluxo").addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    var botao = evento.target.querySelector('button[type="submit"]');
+    var dados = {};
+    CF_CAMPOS.forEach(function (campo) { dados[campo[1]] = $(campo[0]).value; });
+    botao.disabled = true;
+    bbAviso("cfFluxoEstado", "Salvando…", false);
+    chamar("barb_salvar", dados, 60).then(function (d) {
+      botao.disabled = false;
+      if (!d.ok) { bbAviso("cfFluxoEstado", mensagemDetalhada(d), true); return; }
+      bbAviso("cfFluxoEstado", "Respostas do chatbot salvas.", false);
+    });
+  });
+
   CARREGA.chatbarbearia = function () {
     chamar("barb_ver", {}, 45).then(function (d) {
       if (!d.ok) { recado(d.erro, d.detalhe); return; }

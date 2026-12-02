@@ -1724,6 +1724,25 @@ export async function barbSalvar(dados: Registro, _ctx: Contexto): Promise<Saida
   ]) {
     if (chave in dados) campos[chave] = barbTexto(dados[chave]);
   }
+  for (const chave of [
+    "entrada_menu", "entrada_pergunta_nome", "entrada_nome_invalido", "entrada_cadastro_erro",
+    "entrada_cadastro_publicado", "entrada_cadastro_pendente", "entrada_pergunta_equipe",
+    "entrada_equipe_invalida", "entrada_pergunta_fotos", "entrada_foto_salao",
+    "entrada_foto_profissionais", "entrada_sem_fotos", "entrada_menu_controle",
+    "entrada_funcionario_nome", "entrada_nome_funcionario_invalido",
+    "entrada_funcionario_estabelecimento", "entrada_funcionario_registrado", "entrada_suporte",
+    "entrada_cliente_indisponivel", "entrada_cliente_sem_agenda", "entrada_cliente_agenda",
+    "entrada_cliente_reconhecido", "entrada_cliente_agenda_ajuda",
+    "entrada_cliente_horario_mudou", "entrada_cliente_contato_estabelecimento",
+    "entrada_cliente_cancelamento_confirmacao", "entrada_cliente_cancelado",
+    "entrada_cliente_cancelamento_falhou", "entrada_cliente_horario_invalido",
+    "entrada_cliente_horario_indisponivel", "entrada_cliente_alteracao_cancelada",
+    "entrada_cliente_confirmacao", "entrada_cliente_numero_invalido",
+    "entrada_cliente_remarcacao_invalida", "entrada_cliente_remarcar_confirmacao",
+    "entrada_cliente_remarcado", "entrada_cliente_remarcacao_falhou",
+  ]) {
+    if (chave in dados) campos[chave] = barbTexto(dados[chave]);
+  }
   for (const chave of ["dias_retencao", "trial_dias", "lembrete_hora"]) {
     if (chave in dados) campos[chave] = dados[chave];
   }

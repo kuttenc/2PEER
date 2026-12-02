@@ -39,6 +39,7 @@
       <a href="#links" data-tela="links">Links</a>
       <a href="#chat" data-tela="chat">Chat</a>
       <a href="#chatbarbearia" data-tela="chatbarbearia">Chat Barbearias</a>
+      <a href="#chatbot" data-tela="chatbot">Fluxo do Chatbot</a>
       <a href="#clientesbarbearia" data-tela="clientesbarbearia">Clientes Barbearia</a>
       <a href="#bloqueados" data-tela="bloqueados">Bloquear</a>
       <a href="#senha" data-tela="senha">Senha</a>
@@ -763,6 +764,125 @@
       </form>
     </section>
 
+    <!-- ---------------------------------------------- FLUXO DO CHATBOT -->
+    <section data-pagina="chatbot" hidden>
+      <div class="card">
+        <h2>Respostas para novos contatos</h2>
+        <p class="muted" style="margin-top:0">
+          Aqui você vê e edita as mensagens da triagem do chatbot de estabelecimentos.
+          O menu numérico continua com as mesmas ações; esta tela altera somente os textos enviados.
+          As respostas personalizadas são salvas na configuração do robô.
+        </p>
+        <div class="item">
+          <b>Como funciona a opção 1</b>
+          <p>O contato escolhe 1 → informa o nome → o chatbot cria a conta e tenta publicar a página pública → envia o link se a publicação funcionar → pergunta sobre equipe e fotos para continuar o cadastro.</p>
+          <p class="muted">Se a publicação falhar, o chatbot não inventa um link: informa que o site não subiu e orienta a continuar o cadastro e tentar SITE depois.</p>
+        </div>
+      </div>
+      <form id="formChatbotFluxo">
+        <div class="card">
+          <h2>Primeiro contato e opção 1 — cadastrar estabelecimento</h2>
+          <label for="cfMenuEntrada">Mensagem inicial / opção MENU</label>
+          <textarea id="cfMenuEntrada" rows="8" maxlength="4000" required></textarea>
+          <label for="cfPerguntaNome">Pergunta do nome do estabelecimento</label>
+          <textarea id="cfPerguntaNome" rows="2" maxlength="4000" required></textarea>
+          <label for="cfNomeInvalido">Resposta se o nome vier curto demais</label>
+          <textarea id="cfNomeInvalido" rows="2" maxlength="4000" required></textarea>
+          <label for="cfCadastroErro">Resposta se não conseguir criar a conta</label>
+          <textarea id="cfCadastroErro" rows="2" maxlength="4000" required></textarea>
+          <label for="cfCadastroPublicado">Resposta após publicar o site e enviar o link</label>
+          <p class="muted">Use <code>{nome}</code> para o estabelecimento e <code>{site}</code> para o link publicado.</p>
+          <textarea id="cfCadastroPublicado" rows="7" maxlength="4000" required></textarea>
+          <label for="cfCadastroPendente">Resposta se o site não puder ser publicado agora</label>
+          <p class="muted">Use <code>{nome}</code>. Esta mensagem não mostra um link que ainda não foi publicado.</p>
+          <textarea id="cfCadastroPendente" rows="6" maxlength="4000" required></textarea>
+          <label for="cfPerguntaEquipe">Pergunta sobre a equipe</label>
+          <textarea id="cfPerguntaEquipe" rows="5" maxlength="4000" required></textarea>
+          <label for="cfEquipeInvalida">Resposta para opção de equipe inválida</label>
+          <textarea id="cfEquipeInvalida" rows="3" maxlength="4000" required></textarea>
+          <label for="cfPerguntaFotos">Escolha sobre fotos da página</label>
+          <textarea id="cfPerguntaFotos" rows="4" maxlength="4000" required></textarea>
+          <label for="cfFotoSalao">Instrução após escolher fotos do estabelecimento</label>
+          <textarea id="cfFotoSalao" rows="4" maxlength="4000" required></textarea>
+          <label for="cfFotoProfissionais">Instrução para incluir fotos dos profissionais</label>
+          <textarea id="cfFotoProfissionais" rows="6" maxlength="4000" required></textarea>
+          <label for="cfSemFotos">Resposta ao escolher começar sem fotos</label>
+          <p class="muted">Use <code>{menu}</code> para inserir o menu de controle já configurado na aba Chat Barbearias.</p>
+          <textarea id="cfSemFotos" rows="5" maxlength="4000" required></textarea>
+        </div>
+        <div class="card">
+          <h2>Opção 2 — pedir acesso de funcionário</h2>
+          <label for="cfFuncionarioNome">Pergunta do nome do funcionário</label>
+          <textarea id="cfFuncionarioNome" rows="2" maxlength="4000" required></textarea>
+          <label for="cfNomeFuncionarioInvalido">Resposta se o nome do funcionário for curto demais</label>
+          <textarea id="cfNomeFuncionarioInvalido" rows="2" maxlength="4000" required></textarea>
+          <label for="cfFuncionarioEstabelecimento">Pergunta do estabelecimento</label>
+          <textarea id="cfFuncionarioEstabelecimento" rows="2" maxlength="4000" required></textarea>
+          <label for="cfFuncionarioRegistrado">Confirmação do pedido de vínculo</label>
+          <textarea id="cfFuncionarioRegistrado" rows="3" maxlength="4000" required></textarea>
+        </div>
+        <div class="card">
+          <h2>Opção 3 — consultar ou mudar horário</h2>
+          <label for="cfClienteIndisponivel">Resposta se a consulta de agenda não estiver disponível</label>
+          <textarea id="cfClienteIndisponivel" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteSemAgenda">Resposta se não houver horário futuro encontrado</label>
+          <textarea id="cfClienteSemAgenda" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteReconhecido">Resposta ao reconhecer um cliente</label>
+          <p class="muted">Use <code>{estabelecimentos}</code> para os nomes encontrados.</p>
+          <textarea id="cfClienteReconhecido" rows="3" maxlength="4000" required></textarea>
+          <label for="cfClienteAgenda">Resposta com horários encontrados</label>
+          <p class="muted">Use <code>{horarios}</code> para inserir a lista de agendamentos.</p>
+          <textarea id="cfClienteAgenda" rows="5" maxlength="4000" required></textarea>
+          <label for="cfClienteAgendaAjuda">Ajuda para remarcar ou cancelar</label>
+          <textarea id="cfClienteAgendaAjuda" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteNumeroInvalido">Resposta se o número do horário não existir</label>
+          <textarea id="cfClienteNumeroInvalido" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteRemarcacaoInvalida">Resposta se não entender o dia ou horário pedido</label>
+          <textarea id="cfClienteRemarcacaoInvalida" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteHorarioIndisponivel">Resposta se o horário não estiver disponível</label>
+          <textarea id="cfClienteHorarioIndisponivel" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteRemarcarConfirmacao">Confirmação antes de remarcar</label>
+          <p class="muted">Use <code>{estabelecimento}</code>, <code>{data}</code> e <code>{hora}</code>.</p>
+          <textarea id="cfClienteRemarcarConfirmacao" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteCancelamentoConfirmacao">Confirmação antes de cancelar</label>
+          <p class="muted">Use <code>{estabelecimento}</code> e <code>{data_hora}</code>.</p>
+          <textarea id="cfClienteCancelamentoConfirmacao" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteConfirmacao">Instrução para responder SIM ou NÃO</label>
+          <textarea id="cfClienteConfirmacao" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteAlteracaoCancelada">Resposta quando a pessoa desiste da alteração</label>
+          <textarea id="cfClienteAlteracaoCancelada" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteHorarioMudou">Resposta se o agendamento mudar antes da confirmação</label>
+          <textarea id="cfClienteHorarioMudou" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteContatoFalhou">Resposta quando não conseguir confirmar com o estabelecimento</label>
+          <textarea id="cfClienteContatoFalhou" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteCancelado">Confirmação após cancelar</label>
+          <textarea id="cfClienteCancelado" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteCancelamentoFalhou">Aviso de falha ao confirmar o cancelamento com o estabelecimento</label>
+          <textarea id="cfClienteCancelamentoFalhou" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteHorarioInvalido">Resposta se o horário enviado for inválido</label>
+          <textarea id="cfClienteHorarioInvalido" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteRemarcado">Confirmação após remarcar</label>
+          <p class="muted">Use <code>{data}</code> e <code>{hora}</code>.</p>
+          <textarea id="cfClienteRemarcado" rows="2" maxlength="4000" required></textarea>
+          <label for="cfClienteRemarcacaoFalhou">Aviso de falha ao confirmar a remarcação com o estabelecimento</label>
+          <p class="muted">Use <code>{data}</code> e <code>{hora}</code>.</p>
+          <textarea id="cfClienteRemarcacaoFalhou" rows="2" maxlength="4000" required></textarea>
+        </div>
+        <div class="card">
+          <h2>Opções 4 e suporte</h2>
+          <label for="cfMenu">Conteúdo do menu de controle do estabelecimento</label>
+          <textarea id="cfMenu" rows="8" maxlength="4000" required></textarea>
+          <label for="cfMenuControle">Resposta do menu de controle</label>
+          <p class="muted">Use <code>{menu}</code> para inserir o menu configurado na aba Chat Barbearias.</p>
+          <textarea id="cfMenuControle" rows="4" maxlength="4000" required></textarea>
+          <label for="cfSuporte">Confirmação ao pedir suporte</label>
+          <textarea id="cfSuporte" rows="3" maxlength="4000" required></textarea>
+          <button class="prim" type="submit">Salvar respostas do chatbot</button>
+          <span class="muted" id="cfFluxoEstado" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
     <!-- ---------------------------------------------- CLIENTES BARBEARIA -->
     <section data-pagina="clientesbarbearia" hidden>
       <div class="card">
@@ -1162,6 +1282,6 @@
 </div>
 
 <script src="config.js?v=20261130-painel-destino"></script>
-<script src="app.js?v=20261130-painel-destino"></script>
+<script src="app.js?v=20261201-fluxo-chatbot"></script>
 </body>
 </html>
