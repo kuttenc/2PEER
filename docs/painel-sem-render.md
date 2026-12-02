@@ -111,7 +111,8 @@ da sessão do painel e a instância GreenAPI configurada. A migration aditiva
 06:00 de Brasília. O teste de saúde confirmou autenticação mTLS Cora e WhatsApp autorizado.
 
 O token de acesso atualizado do projeto foi validado. Não registrar nem copiar seu valor para Git,
-Markdown ou logs. A aba do painel ainda precisa ser publicada no GitHub Pages.
+Markdown ou logs. A aba foi publicada em `https://kuttenc.github.io/2PEER/painel/`; página,
+configuração da função e código da integração responderam HTTP 200 após o build do Pages.
 
 O valor começa sem configuração e a emissão automática começa desligada. O administrador precisa
 definir o valor do contrato, revisar o vencimento sugerido e ativar cada cliente individualmente
