@@ -116,7 +116,7 @@ O token de acesso atualizado do projeto foi validado. Não registrar nem copiar 
 Markdown ou logs. A aba foi publicada em `https://kuttenc.github.io/2PEER/painel/`; página,
 configuração da função e código da integração responderam HTTP 200 após o build do Pages.
 
-O valor atual é **R$ 30,00 por cobrança Pix**, ajustável no formulário da aba **Integração**. A
+O valor atual é **R$ 30,00 por cobrança Pix**, ajustável no formulário da aba **Cora**. A
 integração emite somente Pix e envia o código Copia e Cola pelo WhatsApp. O pagador ainda precisa
 confirmar cada pagamento no aplicativo do banco; isso não é débito automático/Pix Automático.
 A emissão automática está habilitada, com antecedência de 1 dia e execução diária às 06:00 de Brasília.
