@@ -15,6 +15,16 @@ export function validDocument(value) {
       Number(document.at(-1));
 }
 
+export function normalizeCpf(value) {
+  const input = String(value ?? "").trim();
+  if (!input) return "";
+  const cpf = input.replace(/\D/g, "");
+  if (!/^\d{11}$/.test(cpf) || !validDocument(cpf)) {
+    throw new Error("Invalid CPF");
+  }
+  return cpf;
+}
+
 export function validDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;

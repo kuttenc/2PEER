@@ -451,7 +451,12 @@
 
       <div class="card">
         <h2>Clientes guardados</h2>
-        <p class="muted" style="margin-top:0" id="clAvisoLista"></p>
+        <p class="muted" style="margin-top:0" id="clAvisoLista" role="status" aria-live="polite"></p>
+        <p class="muted" style="margin-top:0">
+          Na coluna <b>Nome e CPF</b>, atualize o CPF usado pela aba Cora e toque em <b>salvar CPF</b>.
+          A alteração é gravada imediatamente para cobranças futuras. Um CPF válido é obrigatório;
+          para apagar um CPF, primeiro desative a cobrança daquele cliente.
+        </p>
         <div class="linha" style="margin-bottom:10px">
           <input type="text" id="clBusca" placeholder="pesquisar CPF, nome, telefone ou qualquer palavra"
                  style="flex:1;min-width:200px" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -528,6 +533,12 @@
             já emitidos. Se o envio de uma fatura ficar incerto, ele é pausado para revisão e não é repetido.
           </p>
           <button class="prim" type="submit">Salvar configuração</button>
+          <div class="linha" style="margin-top:10px">
+            <button type="button" class="alerta" id="coPausar" disabled>Pausar cobranças automáticas</button>
+            <span class="muted">
+              A pausa impede novas cobranças para todos. Cobranças já emitidas continuam ativas na Cora.
+            </span>
+          </div>
         </div>
       </form>
 

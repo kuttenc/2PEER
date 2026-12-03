@@ -7,6 +7,7 @@ import {
   cycleDate,
   nextCycle,
   nextFutureDueDate,
+  normalizeCpf,
   saoPauloDay,
   validBillingAmount,
   validDate,
@@ -24,6 +25,14 @@ test("validates Brazilian documents and calendar dates", () => {
   }
   assert.equal(validDate("2026-02-28"), true);
   assert.equal(validDate("2026-02-30"), false);
+});
+
+test("normalizes only valid CPF values and allows an empty field", () => {
+  assert.equal(normalizeCpf("529.982.247-25"), "52998224725");
+  assert.equal(normalizeCpf(""), "");
+  assert.equal(normalizeCpf("  "), "");
+  assert.throws(() => normalizeCpf("123.456.789-00"), /Invalid CPF/);
+  assert.throws(() => normalizeCpf("11.222.333/0001-81"), /Invalid CPF/);
 });
 
 test("monthly cycles preserve the anchor day and clamp at month end", () => {

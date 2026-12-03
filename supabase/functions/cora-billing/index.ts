@@ -5,6 +5,7 @@ import {
   pixInvoicePayload,
   nextCycle,
   nextFutureDueDate,
+  normalizeCpf,
   saoPauloDay,
   validBillingAmount,
   validDate,
@@ -239,6 +240,89 @@ async function saveConfig(body: Record<string, unknown>) {
     [amountCents, daysBefore, autoSendEnabled],
   );
   return { status: 200, body: { ok: true, config: await settings() } };
+}
+
+async function pauseBilling() {
+  await consultar(
+    `update public.cora_billing_settings
+        set auto_send_enabled = false, updated_at = now()
+      where id = true`,
+  );
+  return {
+    status: 200,
+    body: { ok: true, paused: true, config: await settings() },
+  };
+}
+
+async function saveCustomerCpf(body: Record<string, unknown>) {
+  const username = String(body.username || "").trim();
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
+    return { status: 400, body: { ok: false, error: "Usuário inválido" } };
+  }
+
+  let cpf: string;
+  try {
+    cpf = normalizeCpf(body.cpf);
+  } catch {
+    return { status: 400, body: { ok: false, error: "Informe um CPF válido de 11 dígitos ou deixe o campo vazio" } };
+  }
+
+  const knownCustomer = await consultar1(
+    `select (
+       exists (select 1 from public.mc_linhas where username = $1)
+       or exists (select 1 from public.usuarios_criados_ip where username = $1)
+       or exists (select 1 from public.cliente_pix where usuario = $1)
+     ) as found`,
+    [username],
+  );
+  if (knownCustomer?.found !== true) {
+    return { status: 404, body: { ok: false, error: "Cliente não encontrado" } };
+  }
+
+  if (!cpf) {
+    const activeSubscription = await consultar1(
+      `select 1 from public.cora_billing_subscriptions
+        where customer_username = $1 and status = 'enabled'
+        limit 1`,
+      [username],
+    );
+    if (activeSubscription) {
+      return {
+        status: 409,
+        body: { ok: false, error: "Desative a cobrança deste cliente antes de apagar o CPF" },
+      };
+    }
+  }
+
+  const saved = await consultar(
+    `with customer as (
+       insert into public.cliente_pix (usuario, cpf)
+       values ($1, $2)
+       on conflict (usuario) do update
+         set cpf = excluded.cpf, atualizado_em = now()
+       returning usuario
+     ),
+     updated_subscriptions as (
+       update public.cora_billing_subscriptions subscription
+          set customer_document_last4 = right($2, 4)
+         from customer
+        where subscription.customer_username = customer.usuario
+          and subscription.status = 'enabled'
+          and $2 <> ''
+       returning subscription.id
+     )
+     select count(*)::int as subscriptions_updated from updated_subscriptions`,
+    [username, cpf],
+  );
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      username,
+      cpf,
+      updated_subscriptions: Number(saved.rows[0]?.subscriptions_updated || 0),
+    },
+  };
 }
 
 async function subscribe(body: Record<string, unknown>, confirmedBy: "painel" | "operador" = "painel") {
@@ -691,6 +775,8 @@ async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "
     return { status: 200, body: { ok: true, config: await settings() } };
   }
   if (action === "save_config") return await saveConfig(body);
+  if (action === "pause") return await pauseBilling();
+  if (action === "save_customer_cpf") return await saveCustomerCpf(body);
   if (action === "candidates") return await candidates(body);
   if (action === "list") return await listBilling();
   if (action === "subscribe") return await subscribe(body, confirmedBy);

@@ -358,7 +358,7 @@
     estado.className = erro ? "erro" : "muted";
   }
 
-  function carregarListaCora() {
+  function carregarListaCora(mensagemSucesso) {
     chamarCora("list", {}, 45).then(function (resultado) {
       if (!resultado.ok) {
         coraEstado(resultado.error || "Não foi possível carregar as cobranças.", true);
@@ -370,12 +370,13 @@
         : "";
       $("coDias").value = String(config.issue_days_before || 1);
       $("coAutomatico").checked = config.auto_send_enabled === true;
+      $("coPausar").disabled = config.auto_send_enabled !== true;
       $("coGate").textContent = config.provider_enabled
         ? "Servidor Cora liberado; a emissão só ocorre para clientes ativados."
         : "Emissão bloqueada no servidor até a validação da integração.";
       renderizarAssinaturasCora(resultado.subscriptions || []);
       renderizarFaturasCora(resultado.invoices || []);
-      coraEstado("");
+      coraEstado(mensagemSucesso || "");
     });
   }
 
@@ -402,13 +403,21 @@
       ].forEach(function (valor) { linha.appendChild(criar("td", "", texto(valor))); });
       var acao = criar("td", "");
       if (item.status === "enabled") {
-        var cancelar = criar("button", "segundo", "Interromper");
+        var cancelar = criar("button", "alerta", "Desativar cobrança");
         cancelar.type = "button";
         cancelar.addEventListener("click", function () {
-          if (!window.confirm("Interromper as próximas cobranças? Cobranças já emitidas não serão canceladas.")) return;
+          if (!window.confirm("Desativar as próximas cobranças deste cliente? Cobranças já emitidas continuam ativas na Cora.")) return;
+          cancelar.disabled = true;
           chamarCora("cancel", { id: item.id }).then(function (resposta) {
-            if (!resposta.ok) { coraEstado(resposta.error || "Não foi possível interromper.", true); return; }
-            carregarListaCora();
+            if (!resposta.ok) {
+              cancelar.disabled = false;
+              coraEstado(resposta.error || "Não foi possível desativar a cobrança.", true);
+              return;
+            }
+            carregarListaCora(
+              "Cobranças futuras desativadas para " + item.customer_username +
+              ". As já emitidas continuam ativas na Cora.",
+            );
           });
         });
         acao.appendChild(cancelar);
@@ -587,8 +596,24 @@
         coraEstado(resultado.error || "Não foi possível salvar a configuração.", true);
         return;
       }
-      coraEstado("Configuração salva.");
-      carregarListaCora();
+      carregarListaCora("Configuração salva.");
+    });
+  });
+
+  $("coPausar").addEventListener("click", function () {
+    if (!window.confirm("Pausar novas cobranças automáticas para todos os clientes? As cobranças Pix já emitidas continuam ativas na Cora.")) return;
+    var botao = $("coPausar");
+    botao.disabled = true;
+    coraEstado("Pausando novas cobranças…");
+    chamarCora("pause", {}, 45).then(function (resultado) {
+      if (!resultado.ok) {
+        botao.disabled = !$("coAutomatico").checked;
+        coraEstado(resultado.error || "Não foi possível pausar as cobranças.", true);
+        return;
+      }
+      $("coAutomatico").checked = false;
+      botao.disabled = true;
+      carregarListaCora("Cobranças automáticas pausadas para todos. As já emitidas continuam ativas na Cora.");
     });
   });
 
@@ -2055,16 +2080,47 @@
     var tdNome = criar("td");
     tdNome.appendChild(criar("b", "", c.username));
 
-    // O nome e o CPF vêm da lista colada com PIX (cliente_pix), não do painel MC: sem esta
-    // coluna a busca por nome ou CPF acharia linhas que não mostram o que foram achar.
+    // O nome e o CPF ficam em cliente_pix; o campo abaixo salva o CPF direto no cadastro usado pela Cora.
     var tdPix = criar("td");
-    if (c.nome || c.cpf) {
-      tdPix.appendChild(criar("span", "", texto(c.nome || "—")));
-      if (c.cpf) {
-        tdPix.appendChild(document.createElement("br"));
-        tdPix.appendChild(criar("span", "muted", c.cpf));
-      }
-    } else tdPix.appendChild(criar("span", "muted", "—"));
+    tdPix.appendChild(criar("span", "", texto(c.nome || "—")));
+    var cpfForm = document.createElement("form");
+    cpfForm.className = "cpf-cliente";
+    var campoCpf = document.createElement("input");
+    campoCpf.type = "text";
+    campoCpf.inputMode = "numeric";
+    campoCpf.maxLength = 14;
+    campoCpf.autocomplete = "off";
+    campoCpf.placeholder = "CPF para Cora";
+    campoCpf.value = texto(c.cpf);
+    campoCpf.setAttribute("aria-label", "CPF para Cora de " + c.username);
+    var salvarCpf = criar("button", "mini", "salvar CPF");
+    salvarCpf.type = "submit";
+    cpfForm.appendChild(campoCpf);
+    cpfForm.appendChild(salvarCpf);
+    cpfForm.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      salvarCpf.disabled = true;
+      salvarCpf.textContent = "salvando…";
+      chamarCora("save_customer_cpf", { username: c.username, cpf: campoCpf.value }, 45).then(function (resposta) {
+        salvarCpf.disabled = false;
+        salvarCpf.textContent = "salvar CPF";
+        if (!resposta.ok) {
+          $("clAvisoLista").textContent = resposta.error || "Não foi possível salvar o CPF.";
+          return;
+        }
+        campoCpf.value = texto(resposta.cpf);
+        c.cpf = campoCpf.value;
+        if (!c.cpf) {
+          $("clAvisoLista").textContent = "CPF removido. Este cliente não poderá receber novas cobranças Cora até ter um CPF válido.";
+        } else if (Number(resposta.updated_subscriptions) > 0) {
+          $("clAvisoLista").textContent = "CPF salvo e sincronizado com a cobrança ativa. Cobranças já emitidas não mudam.";
+        } else {
+          $("clAvisoLista").textContent = "CPF salvo e já disponível na aba Cora para cobranças futuras. Cobranças já emitidas não mudam.";
+        }
+      });
+    });
+    tdPix.appendChild(document.createElement("br"));
+    tdPix.appendChild(cpfForm);
 
     var tdTel = criar("td");
     var form = document.createElement("form");

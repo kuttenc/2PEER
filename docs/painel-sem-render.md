@@ -124,6 +124,12 @@ Clientes podem ser inscritos com confirmação de contrato; inscrever não cria 
 CPF/nome já guardados em `cliente_pix`; não aplica um CPF fixo a todos. Se a identidade mudar, o
 cadastro vai para revisão. Um erro de entrega ambíguo não é repetido.
 
+Na aba **Cora**, **Pausar cobranças automáticas** desliga novas emissões para todos; o botão
+**Desativar cobrança** na linha de uma inscrição interrompe somente aquele cliente. Nenhum dos dois
+cancela cobranças Pix já emitidas. Na aba **Clientes**, o campo CPF salva diretamente em
+`cliente_pix`, que a Cora consulta para as próximas cobranças. Só aceita CPF válido; pode ficar vazio
+enquanto não houver inscrição ativa, e não pode ser apagado enquanto a cobrança daquele cliente estiver ativa.
+
 Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar no Git:
 
 - `CORA_CLIENT_ID`
@@ -137,8 +143,8 @@ registra a confirmação como `operador`; as demais ações administrativas cont
 do painel.
 
 Três clientes autorizados estão inscritos com vencimentos derivados de `mc_linhas.exp_date`; para o
-vencimento de novembro já passado, foi usado o próximo ciclo mensal. Em 02/12/2026, às 20:48
-(Brasília), a verificação remota confirmou a emissão automática ativa, três inscrições e zero faturas.
+vencimento de novembro já passado, foi usado o próximo ciclo mensal. Após a implantação de 02/12/2026,
+a verificação remota confirmou a emissão automática ativa, três inscrições e zero faturas.
 O vencimento inicial mais próximo é 04/12/2026; a agenda seguinte é às 06:00 de 03/12 e só emitirá
 quando a data de emissão corresponder ao vencimento configurado, desde que cliente, Cora e WhatsApp
 continuem válidos.
