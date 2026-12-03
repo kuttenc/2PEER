@@ -138,7 +138,9 @@ papel de backend `peixeiro_2peer`; não dá leitura do Vault a `anon` nem `authe
 credenciais deste painel e não altera `.env` nem outros projetos; os campos são limpos após o envio e
 os valores não são devolvidos à página. Sem credenciais importadas, a função usa os secrets de servidor
 abaixo. Nenhum arquivo de chave foi enviado durante esta alteração; o fallback atual continua em uso
-até a primeira importação pelo painel.
+até a primeira importação pelo painel. A função e a migração estão em produção; a interface foi
+publicada no commit `3817548` e o build do Pages concluiu. A conferência somente de leitura após a
+implantação manteve R$ 30,00, automação ligada, três inscrições e zero faturas.
 
 - `CORA_CLIENT_ID`
 - `CORA_CERTIFICATE_PEM_B64`
