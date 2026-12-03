@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   billingIssueDate,
   normalizeCoraCredentials,
+  normalizeCustomerName,
   pixCopyPasteFromInvoice,
   pixInvoicePayload,
   cycleDate,
@@ -67,6 +68,13 @@ test("validates and normalizes manual Cora credential uploads", () => {
     certificate,
     `-----BEGIN PRIVATE KEY-----\n${"x".repeat(131_073)}\n-----END PRIVATE KEY-----`,
   ), /Invalid Cora private key/);
+});
+
+test("normalizes customer names for Cora and allows clearing an unused name", () => {
+  assert.equal(normalizeCustomerName("  José   da Silva  "), "José da Silva");
+  assert.equal(normalizeCustomerName(""), "");
+  assert.throws(() => normalizeCustomerName("12345"), /Invalid customer name/);
+  assert.throws(() => normalizeCustomerName("A".repeat(61)), /Invalid customer name/);
 });
 
 test("monthly cycles preserve the anchor day and clamp at month end", () => {

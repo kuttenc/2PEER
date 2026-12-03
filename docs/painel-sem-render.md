@@ -129,6 +129,10 @@ Na aba **Cora**, **Pausar cobranças automáticas** desliga novas emissões para
 cancela cobranças Pix já emitidas. Na aba **Clientes**, o campo CPF salva diretamente em
 `cliente_pix`, que a Cora consulta para as próximas cobranças. Só aceita CPF válido; pode ficar vazio
 enquanto não houver inscrição ativa, e não pode ser apagado enquanto a cobrança daquele cliente estiver ativa.
+O nome também pode ser editado na coluna **Nome e CPF** e é salvo em `cliente_pix.nome`. A busca de
+candidatos Cora considera o usuário, esse nome e `mc_linhas.notes` (onde alguns nomes antigos estão
+guardados). Depois de salvar nome ou CPF, o painel abre a aba Cora e pesquisa pelo usuário; isso não
+ativa a cobrança, que continua exigindo confirmação manual do contrato.
 
 Na aba **Cora**, o botão **Importar ou alterar credenciais** recebe juntos o Client ID, o certificado
 `.pem` e a chave `.key`. A função primeiro testa a autenticação mTLS com a Cora (sem emitir cobrança)

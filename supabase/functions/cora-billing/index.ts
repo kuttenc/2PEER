@@ -6,6 +6,7 @@ import {
   nextCycle,
   nextFutureDueDate,
   normalizeCoraCredentials,
+  normalizeCustomerName,
   normalizeCpf,
   saoPauloDay,
   validBillingAmount,
@@ -143,7 +144,11 @@ async function candidates(body: Record<string, unknown>) {
        left join public.cora_billing_subscriptions s on s.customer_username = c.usuario
       where m.status = 1
         and length(regexp_replace(coalesce(c.cpf, ''), '[^0-9]', '', 'g')) in (11, 14)
-        and ($1 = '' or position($1 in lower(c.usuario)) > 0 or position($1 in lower(c.nome)) > 0)
+        and (
+          $1 = '' or position($1 in lower(c.usuario)) > 0
+          or position($1 in lower(c.nome)) > 0
+          or position($1 in lower(coalesce(m.notes, ''))) > 0
+        )
       order by c.nome, c.usuario
       limit $2 offset $3`,
     [search, CANDIDATE_PAGE_SIZE, offset],
@@ -338,6 +343,80 @@ async function saveCustomerCpf(body: Record<string, unknown>) {
       ok: true,
       username,
       cpf,
+      updated_subscriptions: Number(saved.rows[0]?.subscriptions_updated || 0),
+    },
+  };
+}
+
+async function saveCustomerName(body: Record<string, unknown>) {
+  const username = String(body.username || "").trim();
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
+    return { status: 400, body: { ok: false, error: "Usuário inválido" } };
+  }
+
+  let name: string;
+  try {
+    name = normalizeCustomerName(body.name);
+  } catch {
+    return { status: 400, body: { ok: false, error: "Informe um nome de até 60 caracteres" } };
+  }
+  if (name && !nomeAproveitavel(name)) {
+    return { status: 400, body: { ok: false, error: "Informe o nome do cliente, não um status da conta" } };
+  }
+
+  const knownCustomer = await consultar1(
+    `select (
+       exists (select 1 from public.mc_linhas where username = $1)
+       or exists (select 1 from public.usuarios_criados_ip where username = $1)
+       or exists (select 1 from public.cliente_pix where usuario = $1)
+     ) as found`,
+    [username],
+  );
+  if (knownCustomer?.found !== true) {
+    return { status: 404, body: { ok: false, error: "Cliente não encontrado" } };
+  }
+
+  if (!name) {
+    const activeSubscription = await consultar1(
+      `select 1 from public.cora_billing_subscriptions
+        where customer_username = $1 and status = 'enabled'
+        limit 1`,
+      [username],
+    );
+    if (activeSubscription) {
+      return {
+        status: 409,
+        body: { ok: false, error: "Desative a cobrança deste cliente antes de apagar o nome" },
+      };
+    }
+  }
+
+  const saved = await consultar(
+    `with customer as (
+       insert into public.cliente_pix (usuario, nome)
+       values ($1, $2)
+       on conflict (usuario) do update
+         set nome = excluded.nome, atualizado_em = now()
+       returning usuario
+     ),
+     updated_subscriptions as (
+       update public.cora_billing_subscriptions subscription
+          set customer_name_snapshot = $2
+         from customer
+        where subscription.customer_username = customer.usuario
+          and subscription.status = 'enabled'
+          and $2 <> ''
+       returning subscription.id
+     )
+     select count(*)::int as subscriptions_updated from updated_subscriptions`,
+    [username, name],
+  );
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      username,
+      name,
       updated_subscriptions: Number(saved.rows[0]?.subscriptions_updated || 0),
     },
   };
@@ -836,6 +915,7 @@ async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "
   if (action === "save_config") return await saveConfig(body);
   if (action === "pause") return await pauseBilling();
   if (action === "save_customer_cpf") return await saveCustomerCpf(body);
+  if (action === "save_customer_name") return await saveCustomerName(body);
   if (action === "save_credentials") return await saveCoraCredentials(body);
   if (action === "candidates") return await candidates(body);
   if (action === "list") return await listBilling();

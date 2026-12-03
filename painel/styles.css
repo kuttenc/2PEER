@@ -91,6 +91,8 @@ th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;verti
 th{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 .linha{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .tel{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.nome-cliente{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.nome-cliente input{width:190px;min-height:36px;padding:7px 8px}
 .cpf-cliente{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .cpf-cliente input{width:152px;min-height:36px;padding:7px 8px}
 input.maq{width:158px;min-height:40px;padding:8px 10px;border-radius:10px}

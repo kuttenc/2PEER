@@ -51,6 +51,14 @@ export function normalizeCoraCredentials(clientIdValue, certificateValue, privat
   return { clientId, certificatePem, privateKeyPem };
 }
 
+export function normalizeCustomerName(value) {
+  const name = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (name.length > 60 || (name && !/\p{L}/u.test(name))) {
+    throw new Error("Invalid customer name");
+  }
+  return name;
+}
+
 export function validDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;

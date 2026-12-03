@@ -341,6 +341,15 @@
 
   var coraOffset = 0;
 
+  function abrirCoraParaCliente(username) {
+    $("coBusca").value = username;
+    coraOffset = 0;
+    if (location.hash === "#integracao") {
+      carregarListaCora();
+      buscarCandidatosCora();
+    } else location.hash = "#integracao";
+  }
+
   function coraDataBr(valor) {
     return String(valor || "").split("-").reverse().join("/");
   }
@@ -580,6 +589,7 @@
 
   CARREGA.integracao = function () {
     carregarListaCora();
+    if ($("coBusca").value.trim()) buscarCandidatosCora();
   };
 
   $("coCredenciaisToggle").addEventListener("click", function () {
@@ -2148,9 +2158,46 @@
     var tdNome = criar("td");
     tdNome.appendChild(criar("b", "", c.username));
 
-    // O nome e o CPF ficam em cliente_pix; o campo abaixo salva o CPF direto no cadastro usado pela Cora.
+    // O nome e o CPF ficam em cliente_pix, a fonte usada pela integração Cora.
     var tdPix = criar("td");
-    tdPix.appendChild(criar("span", "", texto(c.nome || "—")));
+    var nomeAtual = criar("span", "muted", texto(c.nome || "Nome não cadastrado"));
+    tdPix.appendChild(nomeAtual);
+    var nomeForm = document.createElement("form");
+    nomeForm.className = "nome-cliente";
+    var campoNome = document.createElement("input");
+    campoNome.type = "text";
+    campoNome.maxLength = 60;
+    campoNome.autocomplete = "off";
+    campoNome.placeholder = "Nome para Cora";
+    campoNome.value = texto(c.nome);
+    campoNome.setAttribute("aria-label", "Nome para Cora de " + c.username);
+    var salvarNome = criar("button", "mini", "salvar nome");
+    salvarNome.type = "submit";
+    nomeForm.appendChild(campoNome);
+    nomeForm.appendChild(salvarNome);
+    nomeForm.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      salvarNome.disabled = true;
+      salvarNome.textContent = "salvando…";
+      chamarCora("save_customer_name", { username: c.username, name: campoNome.value }, 45).then(function (resposta) {
+        salvarNome.disabled = false;
+        salvarNome.textContent = "salvar nome";
+        if (!resposta.ok) {
+          $("clAvisoLista").textContent = resposta.error || "Não foi possível salvar o nome.";
+          return;
+        }
+        campoNome.value = texto(resposta.name);
+        c.nome = campoNome.value;
+        nomeAtual.textContent = c.nome || "Nome não cadastrado";
+        $("clAvisoLista").textContent = Number(resposta.updated_subscriptions) > 0
+          ? "Nome salvo e sincronizado com a cobrança ativa; faturas já emitidas não mudam."
+          : "Nome salvo no cadastro usado pela Cora.";
+        if (c.cpf) abrirCoraParaCliente(c.username);
+      });
+    });
+    tdPix.appendChild(document.createElement("br"));
+    tdPix.appendChild(nomeForm);
+
     var cpfForm = document.createElement("form");
     cpfForm.className = "cpf-cliente";
     var campoCpf = document.createElement("input");
@@ -2183,8 +2230,9 @@
         } else if (Number(resposta.updated_subscriptions) > 0) {
           $("clAvisoLista").textContent = "CPF salvo e sincronizado com a cobrança ativa. Cobranças já emitidas não mudam.";
         } else {
-          $("clAvisoLista").textContent = "CPF salvo e já disponível na aba Cora para cobranças futuras. Cobranças já emitidas não mudam.";
+          $("clAvisoLista").textContent = "CPF salvo. Abrindo a aba Cora para conferir a elegibilidade; ainda é necessário ativar o cliente.";
         }
+        if (c.cpf) abrirCoraParaCliente(c.username);
       });
     });
     tdPix.appendChild(document.createElement("br"));
