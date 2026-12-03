@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   billingIssueDate,
+  normalizeCoraCredentials,
   pixCopyPasteFromInvoice,
   pixInvoicePayload,
   cycleDate,
@@ -33,6 +34,39 @@ test("normalizes only valid CPF values and allows an empty field", () => {
   assert.equal(normalizeCpf("  "), "");
   assert.throws(() => normalizeCpf("123.456.789-00"), /Invalid CPF/);
   assert.throws(() => normalizeCpf("11.222.333/0001-81"), /Invalid CPF/);
+});
+
+test("validates and normalizes manual Cora credential uploads", () => {
+  const certificate = "-----BEGIN CERTIFICATE-----\nY2VydA==\n-----END CERTIFICATE-----";
+  const privateKey = "-----BEGIN PRIVATE KEY-----\na2V5\n-----END PRIVATE KEY-----";
+  assert.deepEqual(normalizeCoraCredentials(" client-id ", ` ${certificate} `, ` ${privateKey} `), {
+    clientId: "client-id",
+    certificatePem: certificate,
+    privateKeyPem: privateKey,
+  });
+  assert.throws(() => normalizeCoraCredentials("", certificate, privateKey), /Invalid Cora client ID/);
+  assert.throws(() => normalizeCoraCredentials("client-id", "invalid", privateKey), /Invalid Cora certificate/);
+  assert.throws(() => normalizeCoraCredentials("client-id", certificate, "invalid"), /Invalid Cora private key/);
+  assert.throws(() => normalizeCoraCredentials(
+    "client-id",
+    certificate,
+    "-----BEGIN RSA PRIVATE KEY-----\na2V5\n-----END PRIVATE KEY-----",
+  ), /Invalid Cora private key/);
+  assert.throws(() => normalizeCoraCredentials(
+    "client-id",
+    certificate,
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----\na2V5\n-----END ENCRYPTED PRIVATE KEY-----",
+  ), /Invalid Cora private key/);
+  assert.throws(() => normalizeCoraCredentials(
+    "client-id",
+    certificate,
+    "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nY2lwaGVy\n-----END RSA PRIVATE KEY-----",
+  ), /Invalid Cora private key/);
+  assert.throws(() => normalizeCoraCredentials(
+    "client-id",
+    certificate,
+    `-----BEGIN PRIVATE KEY-----\n${"x".repeat(131_073)}\n-----END PRIVATE KEY-----`,
+  ), /Invalid Cora private key/);
 });
 
 test("monthly cycles preserve the anchor day and clamp at month end", () => {

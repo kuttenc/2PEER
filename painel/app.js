@@ -374,6 +374,9 @@
       $("coGate").textContent = config.provider_enabled
         ? "Servidor Cora liberado; a emissão só ocorre para clientes ativados."
         : "Emissão bloqueada no servidor até a validação da integração.";
+      $("coCredenciaisStatus").textContent = resultado.credentials_customized === true
+        ? "Usando credenciais importadas para este painel."
+        : "Usando as credenciais configuradas no servidor.";
       renderizarAssinaturasCora(resultado.subscriptions || []);
       renderizarFaturasCora(resultado.invoices || []);
       coraEstado(mensagemSucesso || "");
@@ -578,6 +581,71 @@
   CARREGA.integracao = function () {
     carregarListaCora();
   };
+
+  $("coCredenciaisToggle").addEventListener("click", function () {
+    var editor = $("coCredenciaisEditor");
+    editor.hidden = !editor.hidden;
+    $("coCredenciaisToggle").textContent = editor.hidden
+      ? "Importar ou alterar credenciais"
+      : "Fechar importação de credenciais";
+    if (!editor.hidden) $("coCredenciaisClientId").focus();
+  });
+
+  $("coCredenciaisSalvar").addEventListener("click", function () {
+    var botao = $("coCredenciaisSalvar");
+    var clientId = $("coCredenciaisClientId");
+    var certInput = $("coCredenciaisCert");
+    var keyInput = $("coCredenciaisKey");
+    var certFile = certInput.files && certInput.files[0];
+    var keyFile = keyInput.files && keyInput.files[0];
+    var estado = $("coCredenciaisFormEstado");
+
+    if (!clientId.value.trim() || !certFile || !keyFile) {
+      estado.textContent = "Informe o Client ID e selecione os arquivos .pem e .key.";
+      return;
+    }
+    if (certFile.size > 131072 || keyFile.size > 131072) {
+      estado.textContent = "Cada arquivo deve ter no máximo 128 KB.";
+      return;
+    }
+    if (!window.confirm(
+      "Substituir as credenciais Cora deste painel 2PEER? A validação não emite cobrança.",
+    )) return;
+
+    botao.disabled = true;
+    estado.textContent = "Validando e salvando com segurança…";
+    Promise.all([certFile.text(), keyFile.text()]).then(function (arquivos) {
+      var certificado = arquivos[0];
+      var chavePrivada = arquivos[1];
+      var requisicao = chamarCora("save_credentials", {
+        client_id: clientId.value,
+        certificate_pem: certificado,
+        private_key_pem: chavePrivada,
+      }, 60);
+      certificado = "";
+      chavePrivada = "";
+      clientId.value = "";
+      certInput.value = "";
+      keyInput.value = "";
+      return requisicao;
+    }).then(function (resultado) {
+      if (!resultado.ok) {
+        estado.textContent = resultado.error || "Não foi possível salvar as credenciais.";
+        return;
+      }
+      estado.textContent = "Credenciais autenticadas e salvas no Vault. Nenhuma cobrança foi emitida.";
+      $("coCredenciaisEditor").hidden = true;
+      $("coCredenciaisToggle").textContent = "Importar ou alterar credenciais";
+      carregarListaCora();
+    }).catch(function () {
+      estado.textContent = "Não foi possível ler os arquivos selecionados.";
+    }).finally(function () {
+      clientId.value = "";
+      certInput.value = "";
+      keyInput.value = "";
+      botao.disabled = false;
+    });
+  });
 
   $("formCoraConfig").addEventListener("submit", function (evento) {
     evento.preventDefault();

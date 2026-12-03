@@ -130,7 +130,15 @@ cancela cobranças Pix já emitidas. Na aba **Clientes**, o campo CPF salva dire
 `cliente_pix`, que a Cora consulta para as próximas cobranças. Só aceita CPF válido; pode ficar vazio
 enquanto não houver inscrição ativa, e não pode ser apagado enquanto a cobrança daquele cliente estiver ativa.
 
-Secrets exclusivos da função foram cadastrados; os valores nunca devem entrar no Git:
+Na aba **Cora**, o botão **Importar ou alterar credenciais** recebe juntos o Client ID, o certificado
+`.pem` e a chave `.key`. A função primeiro testa a autenticação mTLS com a Cora (sem emitir cobrança)
+e só então salva os dados criptografados no Supabase Vault do projeto 2PEER. A migração aditiva
+`tools/20261202_cora_credentials_vault.sql` cria funções `SECURITY DEFINER` acessíveis somente ao
+papel de backend `peixeiro_2peer`; não dá leitura do Vault a `anon` nem `authenticated`. A importação substitui somente as
+credenciais deste painel e não altera `.env` nem outros projetos; os campos são limpos após o envio e
+os valores não são devolvidos à página. Sem credenciais importadas, a função usa os secrets de servidor
+abaixo. Nenhum arquivo de chave foi enviado durante esta alteração; o fallback atual continua em uso
+até a primeira importação pelo painel.
 
 - `CORA_CLIENT_ID`
 - `CORA_CERTIFICATE_PEM_B64`

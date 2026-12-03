@@ -511,6 +511,38 @@
         </div>
       </div>
 
+      <div class="card">
+        <h2>Credenciais da integração Cora</h2>
+        <p class="muted">
+          <span id="coCredenciaisStatus" role="status" aria-live="polite">Verificando configuração…</span>
+          O botão abaixo altera somente as credenciais deste painel 2PEER. Os arquivos são validados
+          com a Cora e guardados no Vault do Supabase; o teste não emite cobrança. Nunca envie esses
+          arquivos por mensagem.
+        </p>
+        <button type="button" class="segundo" id="coCredenciaisToggle">Importar ou alterar credenciais</button>
+        <div id="coCredenciaisEditor" hidden>
+          <div class="linha">
+            <div class="col">
+              <label for="coCredenciaisClientId">Client ID da Cora</label>
+              <input type="text" id="coCredenciaisClientId" autocomplete="off" maxlength="500" required>
+            </div>
+            <div class="col">
+              <label for="coCredenciaisCert">Certificado Cora (.pem)</label>
+              <input type="file" id="coCredenciaisCert" accept=".pem,.crt,.cer,application/x-pem-file,text/plain" required>
+            </div>
+            <div class="col">
+              <label for="coCredenciaisKey">Chave privada Cora (.key sem senha)</label>
+              <input type="file" id="coCredenciaisKey" accept=".key,text/plain" required>
+            </div>
+          </div>
+          <p class="muted">
+            Informe os três dados juntos. Eles não serão exibidos novamente nem alteram o .env ou outros projetos.
+          </p>
+          <button type="button" class="prim" id="coCredenciaisSalvar">Validar e salvar credenciais</button>
+          <span class="muted" id="coCredenciaisFormEstado" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
       <form id="formCoraConfig">
         <div class="card">
           <h2>Configuração da cobrança mensal</h2>
@@ -1412,6 +1444,6 @@
 </div>
 
 <script src="config.js?v=20261202-cora-billing"></script>
-<script src="app.js?v=20261202-cora-billing"></script>
+<script src="app.js?v=20261202-cora-credentials"></script>
 </body>
 </html>

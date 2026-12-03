@@ -8,12 +8,22 @@ function pemFromSecret(name: string): string {
   }
 }
 
-export async function coraClient() {
-  const clientId = Deno.env.get("CORA_CLIENT_ID");
+export type CoraCredentials = {
+  clientId: string;
+  certificatePem: string;
+  privateKeyPem: string;
+};
+
+export async function coraClient(credentials?: CoraCredentials | null) {
+  const clientId = credentials ? credentials.clientId : Deno.env.get("CORA_CLIENT_ID");
   if (!clientId) throw new Error("Credenciais Cora ausentes");
 
-  const cert = pemFromSecret("CORA_CERTIFICATE_PEM_B64");
-  const key = pemFromSecret("CORA_PRIVATE_KEY_PEM_B64");
+  const cert = credentials
+    ? credentials.certificatePem
+    : pemFromSecret("CORA_CERTIFICATE_PEM_B64");
+  const key = credentials
+    ? credentials.privateKeyPem
+    : pemFromSecret("CORA_PRIVATE_KEY_PEM_B64");
   const httpClient = Deno.createHttpClient({
     cert,
     key,

@@ -1,10 +1,11 @@
-import { coraClient } from "../_shared/cora-client.ts";
+import { coraClient, type CoraCredentials } from "../_shared/cora-client.ts";
 import {
   billingIssueDate,
   pixCopyPasteFromInvoice,
   pixInvoicePayload,
   nextCycle,
   nextFutureDueDate,
+  normalizeCoraCredentials,
   normalizeCpf,
   saoPauloDay,
   validBillingAmount,
@@ -60,6 +61,19 @@ function providerEnabled(): boolean {
   return Deno.env.get("CORA_BILLING_ENABLED") === "true";
 }
 
+async function customCoraCredentials(): Promise<CoraCredentials | null> {
+  const row = await consultar1(
+    `select client_id, certificate_pem, private_key_pem
+       from public.cora_billing_get_credentials()`,
+  );
+  if (!row) return null;
+  return {
+    clientId: String(row.client_id),
+    certificatePem: String(row.certificate_pem),
+    privateKeyPem: String(row.private_key_pem),
+  };
+}
+
 async function settings(): Promise<Settings> {
   const row = await consultar1(
     `select amount_cents, issue_days_before, auto_send_enabled
@@ -81,7 +95,7 @@ async function providerHealth() {
   let coraAuthenticated = false;
   let coraError = "";
   try {
-    const client = await coraClient();
+    const client = await coraClient(await customCoraCredentials());
     client.close();
     coraAuthenticated = true;
   } catch (error) {
@@ -167,7 +181,7 @@ async function candidates(body: Record<string, unknown>) {
 }
 
 async function listBilling() {
-  const [config, subscriptions, invoices] = await Promise.all([
+  const [config, subscriptions, invoices, credentials] = await Promise.all([
     settings(),
     consultar(
       `select id, customer_username, customer_name_snapshot, first_due_date,
@@ -185,12 +199,16 @@ async function listBilling() {
         order by i.created_at desc
         limit 100`,
     ),
+    consultar1(
+      `select public.cora_billing_has_custom_credentials() as configured`,
+    ),
   ]);
   return {
     status: 200,
     body: {
       ok: true,
       config,
+      credentials_customized: credentials?.configured === true,
       subscriptions: subscriptions.rows,
       invoices: invoices.rows.map((invoice) => ({
         ...invoice,
@@ -322,6 +340,47 @@ async function saveCustomerCpf(body: Record<string, unknown>) {
       cpf,
       updated_subscriptions: Number(saved.rows[0]?.subscriptions_updated || 0),
     },
+  };
+}
+
+async function saveCoraCredentials(body: Record<string, unknown>) {
+  let credentials: ReturnType<typeof normalizeCoraCredentials>;
+  try {
+    credentials = normalizeCoraCredentials(
+      body.client_id,
+      body.certificate_pem,
+      body.private_key_pem,
+    );
+  } catch {
+    return {
+      status: 400,
+      body: { ok: false, error: "Confira o Client ID, o certificado .pem e a chave .key em PEM sem senha" },
+    };
+  }
+
+  let testClient: Awaited<ReturnType<typeof coraClient>> | null = null;
+  try {
+    testClient = await coraClient({
+      clientId: credentials.clientId,
+      certificatePem: credentials.certificatePem,
+      privateKeyPem: credentials.privateKeyPem,
+    });
+  } catch {
+    return {
+      status: 422,
+      body: { ok: false, error: "A Cora não autenticou com esses dados. Confira o Client ID e os arquivos." },
+    };
+  } finally {
+    testClient?.close();
+  }
+
+  await consultar(
+    `select public.cora_billing_store_credentials($1, $2, $3)`,
+    [credentials.clientId, credentials.certificatePem, credentials.privateKeyPem],
+  );
+  return {
+    status: 200,
+    body: { ok: true, credentials_customized: true },
   };
 }
 
@@ -723,7 +782,7 @@ async function runBilling() {
     if (!providers.ok) {
       return { ok: false, enabled: true, error: "Cora ou WhatsApp indisponível; nenhuma fatura processada" };
     }
-    cora = await coraClient();
+    cora = await coraClient(await customCoraCredentials());
     const whatsappConfig = await obterConfig();
     const rows = await consultar(
       `select id, customer_username, customer_name_snapshot, customer_document_last4,
@@ -777,6 +836,7 @@ async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "
   if (action === "save_config") return await saveConfig(body);
   if (action === "pause") return await pauseBilling();
   if (action === "save_customer_cpf") return await saveCustomerCpf(body);
+  if (action === "save_credentials") return await saveCoraCredentials(body);
   if (action === "candidates") return await candidates(body);
   if (action === "list") return await listBilling();
   if (action === "subscribe") return await subscribe(body, confirmedBy);
@@ -795,6 +855,10 @@ Deno.serve(async (request: Request) => {
   }
   if (request.method !== "POST") {
     return response({ ok: false, error: "Método não permitido" }, 405, origin);
+  }
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > 350_000) {
+    return response({ ok: false, error: "Arquivos excedem o limite permitido" }, 413, origin);
   }
 
   let body: Record<string, unknown>;

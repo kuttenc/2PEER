@@ -25,6 +25,32 @@ export function normalizeCpf(value) {
   return cpf;
 }
 
+export function normalizeCoraCredentials(clientIdValue, certificateValue, privateKeyValue) {
+  const clientId = String(clientIdValue ?? "").trim();
+  const certificatePem = String(certificateValue ?? "").trim();
+  const privateKeyPem = String(privateKeyValue ?? "").trim();
+  const maxPemLength = 131_072;
+
+  if (!clientId || clientId.length > 500 || /[\u0000-\u001f]/.test(clientId)) {
+    throw new Error("Invalid Cora client ID");
+  }
+  if (
+    certificatePem.length > maxPemLength ||
+    !/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.test(certificatePem)
+  ) {
+    throw new Error("Invalid Cora certificate");
+  }
+  if (
+    privateKeyPem.length > maxPemLength ||
+    /ENCRYPTED PRIVATE KEY|Proc-Type:\s*4,ENCRYPTED/i.test(privateKeyPem) ||
+    !/-----BEGIN (PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY)-----[\s\S]+?-----END \1-----/.test(privateKeyPem)
+  ) {
+    throw new Error("Invalid Cora private key");
+  }
+
+  return { clientId, certificatePem, privateKeyPem };
+}
+
 export function validDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
