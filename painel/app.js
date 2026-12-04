@@ -514,8 +514,9 @@
       var vencimento = document.createElement("input");
       vencimento.type = "date";
       vencimento.className = "coVencimento";
-      vencimento.value = item.suggested_due_date;
+      vencimento.value = item.recovery_eligible ? item.recovery_due_date : item.suggested_due_date;
       vencimento.required = true;
+      vencimento.disabled = item.recovery_eligible === true;
       vencimento.setAttribute("aria-label", "Primeiro vencimento para " + item.username);
       vencimentoCelula.appendChild(vencimento);
       linha.appendChild(vencimentoCelula);
@@ -537,17 +538,44 @@
       var emRevisao = item.subscription_status === "review";
       var revisarHistorico = item.subscription_status === "cancelled" && item.has_invoice_history;
       var botao = criar("button", "segundo",
-        cadastrado ? "Ativo" : emRevisao ? "Em revisão" : revisarHistorico ? "Revisar histórico" :
+        cadastrado ? "Ativo" : item.recovery_eligible ? "Emitir Pix hoje" :
+          emRevisao ? "Em revisão" : revisarHistorico ? "Revisar histórico" :
           item.subscription_status === "cancelled" ? "Reativar" : "Ativar");
       botao.type = "button";
-      botao.disabled = cadastrado || emRevisao || revisarHistorico;
+      botao.disabled = cadastrado || (emRevisao && !item.recovery_eligible) || revisarHistorico;
       botao.addEventListener("click", function () {
         if (!confirmacao.checked) {
-          coraEstado("Confirme o contrato ativo antes de ativar este cliente.", true);
+          coraEstado("Confirme o contrato ativo antes de prosseguir.", true);
           confirmacao.focus();
           return;
         }
         var vencimentoEscolhido = vencimento.value;
+        if (item.recovery_eligible) {
+          if (!window.confirm(
+            "Emitir e enviar agora a cobrança Pix de " + item.customer_name + " (" + item.username +
+            "), com vencimento em " + coraDataBr(vencimentoEscolhido) +
+            ", usando o valor atual configurado? Esta recuperação é única; não repita se houver falha.",
+          )) return;
+          botao.disabled = true;
+          chamarCora("recover_same_day_invoice", { username: item.username }, 90).then(function (resposta) {
+            if (!resposta.ok) {
+              coraEstado(resposta.error || "A recuperação não foi confirmada; confira a fatura antes de tentar novamente.", true);
+              botao.disabled = true;
+              carregarListaCora();
+              buscarCandidatosCora();
+              return;
+            }
+            if (resposta.invoice && resposta.invoice.send_status === "sent") {
+              coraEstado("Pix emitido e enviado pelo WhatsApp. Vencimento: " +
+                coraDataBr(resposta.invoice.due_date) + ".", false);
+            } else {
+              coraEstado("A fatura foi criada, mas o envio ficou em revisão. Não repita; confira o estado na lista.", true);
+            }
+            carregarListaCora();
+            buscarCandidatosCora();
+          });
+          return;
+        }
         if (!window.confirm(
           "Ativar cobrança Pix para " + item.customer_name + " (" + item.username + ") com vencimento em " +
           coraDataBr(vencimentoEscolhido) + "? O valor atual será usado quando a emissão automática estiver ligada.",

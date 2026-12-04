@@ -163,6 +163,16 @@ O vencimento inicial mais próximo é 04/12/2026; a agenda seguinte é às 06:00
 quando a data de emissão corresponder ao vencimento configurado, desde que cliente, Cora e WhatsApp
 continuem válidos.
 
+Na execução de 03/12/2026, as três inscrições confirmadas foram marcadas incorretamente para revisão:
+`runBilling` não carregava `customer_phone_last4` na consulta das assinaturas, então a comparação de
+identidade sempre falhava. A consulta agora inclui esse snapshot e a comparação tem teste para o
+campo ausente. Na aba Cora, a ação de recuperação `recover_same_day_invoice` exige sessão autenticada
+do painel (ou o token interno do job), revalida CPF, nome, telefone e contrato, restaura somente
+assinaturas sem divergência cujo vencimento não passou e, para o vencimento de hoje, cria e envia
+somente o ciclo selecionado se ainda não existe fatura. Ela usa o lock global, exige Cora/WhatsApp
+prontos e mantém a regra normal de não emitir faturas retroativas; nenhum outro cliente recebe
+cobrança por essa ação.
+
 O token é **sempre** `sbp_...` (o da sua conta, em Account → API Tokens). As chaves da tela
 Settings → API Keys do projeto (`sb_publishable_...` e `sb_secret_...`) não servem aqui: elas
 são para chamar o banco/Auth/Storage, e o CLI responde `Invalid access token format` para elas.

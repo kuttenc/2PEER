@@ -1,5 +1,6 @@
 import { coraClient, type CoraCredentials } from "../_shared/cora-client.ts";
 import {
+  billingIdentityMatches,
   billingIssueDate,
   pixCopyPasteFromInvoice,
   pixInvoicePayload,
@@ -133,6 +134,8 @@ async function candidates(body: Record<string, unknown>) {
     `select c.usuario, c.cpf, c.nome, m.telefone, m.notes,
             to_char(m.exp_date at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as expiry_date,
             s.status as subscription_status,
+            s.first_due_date as subscription_due_date,
+            s.last_error_code as subscription_error,
             exists (
               select 1
                 from public.cora_billing_invoices i
@@ -176,6 +179,11 @@ async function candidates(body: Record<string, unknown>) {
         config.issue_days_before,
       ),
       subscription_status: String(row.subscription_status || ""),
+      recovery_due_date: String(row.subscription_due_date || ""),
+      recovery_eligible: row.subscription_status === "review" &&
+        row.subscription_error === "customer_identity_changed" &&
+        String(row.subscription_due_date || "") === today &&
+        row.has_invoice_history !== true,
     }];
   });
 
@@ -672,6 +680,7 @@ async function processSubscription(
   config: Settings,
   cora: Awaited<ReturnType<typeof coraClient>>,
   whatsappConfig: Awaited<ReturnType<typeof obterConfig>>,
+  allowSameDayIssue = false,
 ): Promise<string | null> {
   const subscriptionId = String(subscription.id);
   const customer = await consultar1(
@@ -694,13 +703,12 @@ async function processSubscription(
   const customerName = nomeAproveitavel(String(customer.nome || "")) ||
     nomeAproveitavel(String(customer.notes || ""));
   const phone = validPhone(customer.telefone);
-  if (
-    !validDocument(document) ||
-    document.slice(-4) !== String(subscription.customer_document_last4) ||
-    customerName !== String(subscription.customer_name_snapshot) ||
-    phone.slice(-4) !== String(subscription.customer_phone_last4) ||
-    !phone
-  ) {
+  if (!validDocument(document) || !phone || !customerName ||
+    !billingIdentityMatches(subscription, {
+      document_last4: document.slice(-4),
+      name: customerName,
+      phone_last4: phone.slice(-4),
+    })) {
     await markSubscriptionForReview(subscriptionId, "customer_identity_changed");
     return "customer_identity_changed";
   }
@@ -766,7 +774,8 @@ async function processSubscription(
 
   const issueDate = billingIssueDate(today, config.issue_days_before);
   for (const invoice of invoices.filter((item) => item.status === "creating")) {
-    if (String(invoice.due_date) < issueDate) {
+    if (String(invoice.due_date) < issueDate &&
+      !(allowSameDayIssue && String(invoice.due_date) === today)) {
       await markInvoiceForReview(String(invoice.id), "missed_issue_window");
       invoice.status = "review";
       processingError = "missed_issue_window";
@@ -836,6 +845,171 @@ async function processSubscription(
   return processingError;
 }
 
+async function restoreIdentityReviewSubscriptions(today: string) {
+  const reviewed = await consultar(
+    `select id, customer_username, customer_name_snapshot, customer_document_last4,
+            customer_phone_last4
+       from public.cora_billing_subscriptions
+      where status = 'review'
+        and last_error_code = 'customer_identity_changed'
+        and contract_confirmed_at is not null
+        and first_due_date >= $1`,
+    [today],
+  );
+  let restored = 0;
+  for (const subscription of reviewed.rows) {
+    const customer = await consultar1(
+      `select c.cpf, c.nome, m.telefone, m.notes, m.status as client_status
+         from public.cliente_pix c
+         join public.mc_linhas m on m.username = c.usuario
+        where c.usuario = $1`,
+      [subscription.customer_username],
+    );
+    if (!customer || Number(customer.client_status) !== 1) continue;
+
+    const document = digits(customer.cpf);
+    const customerName = nomeAproveitavel(String(customer.nome || "")) ||
+      nomeAproveitavel(String(customer.notes || ""));
+    const phone = validPhone(customer.telefone);
+    if (!validDocument(document) || !customerName || customerName.length > 60 || !phone ||
+      !billingIdentityMatches(subscription, {
+        document_last4: document.slice(-4),
+        name: customerName,
+        phone_last4: phone.slice(-4),
+      })) {
+      continue;
+    }
+
+    const result = await consultar1(
+      `update public.cora_billing_subscriptions
+          set status = 'enabled', last_error_code = null, last_checked_at = null
+        where id = $1
+          and status = 'review'
+          and last_error_code = 'customer_identity_changed'
+          and contract_confirmed_at is not null
+        returning id`,
+      [subscription.id],
+    );
+    if (result) restored++;
+  }
+  return { reviewed: reviewed.rows.length, restored };
+}
+
+async function recoverSameDayInvoice(body: Record<string, unknown>) {
+  const username = String(body.username || "").trim();
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
+    return { status: 400, body: { ok: false, error: "Usuário inválido" } };
+  }
+
+  const config = await settings();
+  if (!config.provider_enabled || !config.auto_send_enabled || !config.amount_configured) {
+    return { status: 409, body: { ok: false, error: "Emissão automática indisponível" } };
+  }
+  if (modoTeste()) {
+    return { status: 409, body: { ok: false, error: "Recuperação de cobrança bloqueada em modo de teste" } };
+  }
+
+  const today = saoPauloDay();
+  const target = await consultar1(
+    `select id, first_due_date, status, last_error_code, contract_confirmed_at
+       from public.cora_billing_subscriptions
+      where customer_username = $1`,
+    [username],
+  );
+  if (!target || target.status !== "review" ||
+    target.last_error_code !== "customer_identity_changed" ||
+    !target.contract_confirmed_at || String(target.first_due_date) !== today) {
+    return {
+      status: 409,
+      body: { ok: false, error: "A cobrança não atende aos critérios seguros de recuperação para vencimento hoje" },
+    };
+  }
+
+  const history = await consultar1(
+    `select exists (
+       select 1 from public.cora_billing_invoices where subscription_id = $1
+     ) as has_invoice`,
+    [target.id],
+  );
+  if (history?.has_invoice === true) {
+    return {
+      status: 409,
+      body: { ok: false, error: "Já existe histórico de fatura; não será criada outra cobrança" },
+    };
+  }
+
+  const lockOwner = crypto.randomUUID();
+  const lock = await consultar1(
+    `update public.cora_billing_lock
+        set owner = $1, locked_until = now() + interval '15 minutes'
+      where id = true and locked_until < now()
+      returning owner`,
+    [lockOwner],
+  );
+  if (!lock) return { status: 409, body: { ok: false, error: "Há outro processamento Cora em andamento" } };
+
+  let cora: Awaited<ReturnType<typeof coraClient>> | null = null;
+  try {
+    const health = await providerHealth();
+    if (!health.ok) {
+      return { status: 409, body: { ok: false, error: "Cora ou WhatsApp indisponível; nenhuma fatura criada" } };
+    }
+    const restored = await restoreIdentityReviewSubscriptions(today);
+    const subscription = await consultar1(
+      `select id, customer_username, customer_name_snapshot, customer_document_last4,
+              customer_phone_last4, first_due_date, status
+         from public.cora_billing_subscriptions
+        where id = $1 and status = 'enabled'`,
+      [target.id],
+    );
+    if (!subscription) {
+      return { status: 409, body: { ok: false, error: "O cadastro não passou na revalidação; nenhuma fatura criada" } };
+    }
+
+    const whatsappConfig = await obterConfig();
+    cora = await coraClient(await customCoraCredentials());
+    const error = await processSubscription(
+      subscription,
+      today,
+      config,
+      cora,
+      whatsappConfig,
+      true,
+    );
+    const invoice = await consultar1(
+      `select due_date, amount_cents, status, send_status, last_error_code
+         from public.cora_billing_invoices
+        where subscription_id = $1 and cycle = 0`,
+      [subscription.id],
+    );
+    if (!invoice) {
+      return { status: 502, body: { ok: false, error: error || "A Cora não criou a fatura" } };
+    }
+    return {
+      status: error ? 502 : 200,
+      body: {
+        ok: !error,
+        restored_subscriptions: restored.restored,
+        invoice: {
+          due_date: String(invoice.due_date),
+          amount_cents: Number(invoice.amount_cents),
+          status: String(invoice.status),
+          send_status: String(invoice.send_status),
+          error: String(invoice.last_error_code || ""),
+        },
+      },
+    };
+  } finally {
+    cora?.close();
+    await consultar(
+      `update public.cora_billing_lock
+          set owner = null, locked_until = '-infinity'
+        where id = true and owner = $1`,
+      [lockOwner],
+    );
+  }
+}
+
 async function runBilling() {
   const config = await settings();
   if (!config.provider_enabled || !config.auto_send_enabled || !config.amount_configured) {
@@ -865,6 +1039,7 @@ async function runBilling() {
     const whatsappConfig = await obterConfig();
     const rows = await consultar(
       `select id, customer_username, customer_name_snapshot, customer_document_last4,
+              customer_phone_last4,
               first_due_date, status
          from public.cora_billing_subscriptions
         where status = 'enabled'
@@ -920,6 +1095,7 @@ async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "
   if (action === "candidates") return await candidates(body);
   if (action === "list") return await listBilling();
   if (action === "subscribe") return await subscribe(body, confirmedBy);
+  if (action === "recover_same_day_invoice") return await recoverSameDayInvoice(body);
   if (action === "cancel") return await cancelSubscription(body);
   if (action === "run") return { status: 200, body: await runBilling() };
   return { status: 404, body: { ok: false, error: "Ação inexistente" } };
@@ -957,12 +1133,21 @@ Deno.serve(async (request: Request) => {
   const suppliedJobToken = request.headers.get("x-job-token") || "";
   const isJob = Boolean(jobToken && igual(jobToken, suppliedJobToken));
   const isOperatorEnrollment = action === "subscribe" && isJob;
+  const isOperatorRecovery = action === "recover_same_day_invoice" && isJob;
   if (action === "run" && isJob) {
     try {
       const result = await runBilling();
       return response(result, 200, origin);
     } catch {
       return response({ ok: false, error: "Falha no processamento; verifique a aba Integração" }, 500, origin);
+    }
+  }
+  if (isOperatorRecovery) {
+    try {
+      const result = await recoverSameDayInvoice(body);
+      return response(result.body, result.status, origin);
+    } catch {
+      return response({ ok: false, error: "Falha na recuperação; confira o estado da fatura antes de tentar novamente" }, 500, origin);
     }
   }
   if (

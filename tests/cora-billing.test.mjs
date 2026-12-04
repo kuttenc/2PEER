@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  billingIdentityMatches,
   billingIssueDate,
   normalizeCoraCredentials,
   normalizeCustomerName,
@@ -75,6 +76,22 @@ test("normalizes customer names for Cora and allows clearing an unused name", ()
   assert.equal(normalizeCustomerName(""), "");
   assert.throws(() => normalizeCustomerName("12345"), /Invalid customer name/);
   assert.throws(() => normalizeCustomerName("A".repeat(61)), /Invalid customer name/);
+});
+
+test("billing identity verification requires the phone snapshot from the subscription row", () => {
+  const subscription = {
+    customer_document_last4: "2472",
+    customer_name_snapshot: "Simone Pereira Silva",
+    customer_phone_last4: "1234",
+  };
+  const customer = {
+    document_last4: "2472",
+    name: "Simone Pereira Silva",
+    phone_last4: "1234",
+  };
+  assert.equal(billingIdentityMatches(subscription, customer), true);
+  assert.equal(billingIdentityMatches({ ...subscription, customer_phone_last4: undefined }, customer), false);
+  assert.equal(billingIdentityMatches(subscription, { ...customer, phone_last4: "9999" }), false);
 });
 
 test("monthly cycles preserve the anchor day and clamp at month end", () => {
