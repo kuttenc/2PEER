@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   billingIdentityMatches,
   billingIssueDate,
+  invoiceIssueDate,
   normalizeCoraCredentials,
   normalizeCustomerName,
   pixCopyPasteFromInvoice,
@@ -104,6 +105,12 @@ test("suggests the next due date that still allows the configured lead time", ()
   assert.equal(nextFutureDueDate("2026-12-04", "2026-12-02", 1), "2026-12-04");
   assert.equal(nextFutureDueDate("2026-11-11", "2026-12-02", 1), "2026-12-11");
   assert.equal(nextFutureDueDate("2026-12-04", "2026-12-03", 2), "2027-01-04");
+});
+
+test("same-day recovery issues only today's invoice outside the normal lead time", () => {
+  assert.equal(invoiceIssueDate("2026-12-04", 1, "2026-12-04", true), "2026-12-04");
+  assert.equal(invoiceIssueDate("2026-12-04", 1, "2026-12-04"), "2026-12-05");
+  assert.equal(invoiceIssueDate("2026-12-04", 1, "2026-12-11", true), "2026-12-05");
 });
 
 test("keeps missed first cycles visible for review without backfilling", () => {

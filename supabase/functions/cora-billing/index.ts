@@ -2,6 +2,7 @@ import { coraClient, type CoraCredentials } from "../_shared/cora-client.ts";
 import {
   billingIdentityMatches,
   billingIssueDate,
+  invoiceIssueDate,
   pixCopyPasteFromInvoice,
   pixInvoicePayload,
   nextCycle,
@@ -134,14 +135,29 @@ async function candidates(body: Record<string, unknown>) {
     `select c.usuario, c.cpf, c.nome, m.telefone, m.notes,
             to_char(m.exp_date at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as expiry_date,
             s.status as subscription_status,
-            s.first_due_date as subscription_due_date,
+            s.first_due_date::text as subscription_due_date,
             s.last_error_code as subscription_error,
             exists (
               select 1
                 from public.cora_billing_invoices i
                 join public.cora_billing_subscriptions existing on existing.id = i.subscription_id
                where existing.customer_username = c.usuario
-            ) as has_invoice_history
+            ) as has_invoice_history,
+            exists (
+              select 1
+                from public.cora_billing_invoices i
+                join public.cora_billing_subscriptions existing on existing.id = i.subscription_id
+               where existing.customer_username = c.usuario
+                 and existing.status = 'enabled'
+                 and existing.first_due_date = $4::date
+                 and i.cycle = 0
+                 and i.due_date = $4::date
+                 and (
+                   (i.status = 'creating' and i.send_status = 'pending' and i.cora_invoice_id is null)
+                   or (i.status = 'open' and i.send_status = 'pending'
+                       and i.cora_invoice_id is not null and coalesce(i.pix_copy_paste, '') <> '')
+                 )
+            ) as recoverable_invoice
        from public.cliente_pix c
        join public.mc_linhas m on m.username = c.usuario
        left join public.cora_billing_subscriptions s on s.customer_username = c.usuario
@@ -154,7 +170,7 @@ async function candidates(body: Record<string, unknown>) {
         )
       order by c.nome, c.usuario
       limit $2 offset $3`,
-    [search, CANDIDATE_PAGE_SIZE, offset],
+    [search, CANDIDATE_PAGE_SIZE, offset, today],
   );
 
   const items = rows.rows.flatMap((row) => {
@@ -180,10 +196,12 @@ async function candidates(body: Record<string, unknown>) {
       ),
       subscription_status: String(row.subscription_status || ""),
       recovery_due_date: String(row.subscription_due_date || ""),
-      recovery_eligible: row.subscription_status === "review" &&
-        row.subscription_error === "customer_identity_changed" &&
-        String(row.subscription_due_date || "") === today &&
-        row.has_invoice_history !== true,
+      recovery_eligible: String(row.subscription_due_date || "") === today && (
+        (row.subscription_status === "review" &&
+          row.subscription_error === "customer_identity_changed" &&
+          row.has_invoice_history !== true) ||
+        (row.subscription_status === "enabled" && row.recoverable_invoice === true)
+      ),
     }];
   });
 
@@ -197,7 +215,7 @@ async function listBilling() {
   const [config, subscriptions, invoices, credentials] = await Promise.all([
     settings(),
     consultar(
-      `select id, customer_username, customer_name_snapshot, first_due_date,
+      `select id, customer_username, customer_name_snapshot, first_due_date::text as first_due_date,
               customer_document_last4, status, last_checked_at, last_error_code, created_at
          from public.cora_billing_subscriptions
         order by created_at desc
@@ -205,7 +223,7 @@ async function listBilling() {
     ),
     consultar(
       `select i.id, i.subscription_id, s.customer_username, s.customer_name_snapshot,
-              i.cycle, i.due_date, i.amount_cents, i.status, i.send_status,
+              i.cycle, i.due_date::text as due_date, i.amount_cents, i.status, i.send_status,
               i.boleto_url, i.pix_copy_paste, i.sent_at, i.last_error_code
          from public.cora_billing_invoices i
          join public.cora_billing_subscriptions s on s.id = i.subscription_id
@@ -714,7 +732,7 @@ async function processSubscription(
   }
 
   const invoiceResult = await consultar(
-    `select id, cycle, due_date, amount_cents, status, send_status,
+    `select id, cycle, due_date::text as due_date, amount_cents, status, send_status,
             cora_invoice_id, boleto_url, pix_copy_paste, last_error_code
        from public.cora_billing_invoices
       where subscription_id = $1
@@ -765,7 +783,7 @@ async function processSubscription(
          subscription_id, cycle, due_date, amount_cents, status, send_status
        ) values ($1, $2, $3, $4, 'creating', 'pending')
        on conflict (subscription_id, cycle) do nothing
-       returning id, cycle, due_date, amount_cents, status, send_status,
+       returning id, cycle, due_date::text as due_date, amount_cents, status, send_status,
                  cora_invoice_id, boleto_url, pix_copy_paste, last_error_code`,
       [subscriptionId, next.cycle, next.due_date, config.amount_cents],
     );
@@ -781,7 +799,10 @@ async function processSubscription(
       processingError = "missed_issue_window";
       continue;
     }
-    if (String(invoice.due_date) !== issueDate) continue;
+    if (String(invoice.due_date) !==
+      invoiceIssueDate(today, config.issue_days_before, String(invoice.due_date), allowSameDayIssue)) {
+      continue;
+    }
 
     try {
       const remote = await cora.request(
@@ -805,7 +826,7 @@ async function processSubscription(
             set cora_invoice_id = $2, status = 'open', pix_copy_paste = $3,
                 last_error_code = null
           where id = $1
-          returning id, cycle, due_date, amount_cents, status, send_status,
+          returning id, cycle, due_date::text as due_date, amount_cents, status, send_status,
                     cora_invoice_id, boleto_url, pix_copy_paste, last_error_code`,
         [invoice.id, String(remote.id), pixCopyPaste],
       );
@@ -845,56 +866,6 @@ async function processSubscription(
   return processingError;
 }
 
-async function restoreIdentityReviewSubscriptions(today: string) {
-  const reviewed = await consultar(
-    `select id, customer_username, customer_name_snapshot, customer_document_last4,
-            customer_phone_last4
-       from public.cora_billing_subscriptions
-      where status = 'review'
-        and last_error_code = 'customer_identity_changed'
-        and contract_confirmed_at is not null
-        and first_due_date >= $1`,
-    [today],
-  );
-  let restored = 0;
-  for (const subscription of reviewed.rows) {
-    const customer = await consultar1(
-      `select c.cpf, c.nome, m.telefone, m.notes, m.status as client_status
-         from public.cliente_pix c
-         join public.mc_linhas m on m.username = c.usuario
-        where c.usuario = $1`,
-      [subscription.customer_username],
-    );
-    if (!customer || Number(customer.client_status) !== 1) continue;
-
-    const document = digits(customer.cpf);
-    const customerName = nomeAproveitavel(String(customer.nome || "")) ||
-      nomeAproveitavel(String(customer.notes || ""));
-    const phone = validPhone(customer.telefone);
-    if (!validDocument(document) || !customerName || customerName.length > 60 || !phone ||
-      !billingIdentityMatches(subscription, {
-        document_last4: document.slice(-4),
-        name: customerName,
-        phone_last4: phone.slice(-4),
-      })) {
-      continue;
-    }
-
-    const result = await consultar1(
-      `update public.cora_billing_subscriptions
-          set status = 'enabled', last_error_code = null, last_checked_at = null
-        where id = $1
-          and status = 'review'
-          and last_error_code = 'customer_identity_changed'
-          and contract_confirmed_at is not null
-        returning id`,
-      [subscription.id],
-    );
-    if (result) restored++;
-  }
-  return { reviewed: reviewed.rows.length, restored };
-}
-
 async function recoverSameDayInvoice(body: Record<string, unknown>) {
   const username = String(body.username || "").trim();
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
@@ -911,13 +882,14 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
 
   const today = saoPauloDay();
   const target = await consultar1(
-    `select id, first_due_date, status, last_error_code, contract_confirmed_at
+    `select id, first_due_date::text as first_due_date, status, last_error_code, contract_confirmed_at
        from public.cora_billing_subscriptions
       where customer_username = $1`,
     [username],
   );
-  if (!target || target.status !== "review" ||
-    target.last_error_code !== "customer_identity_changed" ||
+  const isReviewRecovery = target?.status === "review" &&
+    target.last_error_code === "customer_identity_changed";
+  if (!target || (!isReviewRecovery && target.status !== "enabled") ||
     !target.contract_confirmed_at || String(target.first_due_date) !== today) {
     return {
       status: 409,
@@ -925,16 +897,26 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
     };
   }
 
-  const history = await consultar1(
-    `select exists (
-       select 1 from public.cora_billing_invoices where subscription_id = $1
-     ) as has_invoice`,
+  const initialInvoices = await consultar(
+    `select cycle, due_date::text as due_date, status, send_status,
+            cora_invoice_id, pix_copy_paste
+       from public.cora_billing_invoices
+      where subscription_id = $1
+      order by cycle`,
     [target.id],
   );
-  if (history?.has_invoice === true) {
+  const canResumeExistingInvoice = (invoice: Record<string, unknown>) =>
+    Number(invoice.cycle) === 0 &&
+    String(invoice.due_date) === today &&
+    ((invoice.status === "creating" && invoice.send_status === "pending" && !invoice.cora_invoice_id) ||
+      (invoice.status === "open" && invoice.send_status === "pending" &&
+        Boolean(invoice.cora_invoice_id) && Boolean(String(invoice.pix_copy_paste || "").trim())));
+  if ((isReviewRecovery && initialInvoices.rows.length > 0) ||
+    (target.status === "enabled" &&
+      (initialInvoices.rows.length !== 1 || !canResumeExistingInvoice(initialInvoices.rows[0])))) {
     return {
       status: 409,
-      body: { ok: false, error: "Já existe histórico de fatura; não será criada outra cobrança" },
+      body: { ok: false, error: "A fatura não está em um estado seguro para recuperação; não será criada outra cobrança" },
     };
   }
 
@@ -950,14 +932,84 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
 
   let cora: Awaited<ReturnType<typeof coraClient>> | null = null;
   try {
+    const lockedTarget = await consultar1(
+      `select id, first_due_date::text as first_due_date, status, last_error_code,
+              contract_confirmed_at, customer_name_snapshot, customer_document_last4,
+              customer_phone_last4
+         from public.cora_billing_subscriptions
+        where id = $1`,
+      [target.id],
+    );
+    const lockedReviewRecovery = lockedTarget?.status === "review" &&
+      lockedTarget.last_error_code === "customer_identity_changed";
+    if (!lockedTarget || (!lockedReviewRecovery && lockedTarget.status !== "enabled") ||
+      !lockedTarget.contract_confirmed_at || String(lockedTarget.first_due_date) !== today) {
+      return {
+        status: 409,
+        body: { ok: false, error: "A cobrança mudou desde a verificação; nenhuma fatura criada" },
+      };
+    }
+    const lockedInvoices = await consultar(
+      `select cycle, due_date::text as due_date, status, send_status,
+              cora_invoice_id, pix_copy_paste
+         from public.cora_billing_invoices
+        where subscription_id = $1
+        order by cycle`,
+      [target.id],
+    );
+    if ((lockedReviewRecovery && lockedInvoices.rows.length > 0) ||
+      (lockedTarget.status === "enabled" &&
+        (lockedInvoices.rows.length !== 1 || !canResumeExistingInvoice(lockedInvoices.rows[0])))) {
+      return {
+        status: 409,
+        body: { ok: false, error: "A fatura mudou para um estado não recuperável; não será criada outra cobrança" },
+      };
+    }
     const health = await providerHealth();
     if (!health.ok) {
       return { status: 409, body: { ok: false, error: "Cora ou WhatsApp indisponível; nenhuma fatura criada" } };
     }
-    const restored = await restoreIdentityReviewSubscriptions(today);
+    const customer = await consultar1(
+      `select c.cpf, c.nome, m.telefone, m.notes, m.status as client_status
+         from public.cliente_pix c
+         join public.mc_linhas m on m.username = c.usuario
+        where c.usuario = $1`,
+      [username],
+    );
+    if (!customer || Number(customer.client_status) !== 1) {
+      return { status: 409, body: { ok: false, error: "Cadastro do cliente inválido; nenhuma fatura criada" } };
+    }
+    const document = digits(customer.cpf);
+    const customerName = nomeAproveitavel(String(customer.nome || "")) ||
+      nomeAproveitavel(String(customer.notes || ""));
+    const phone = validPhone(customer.telefone);
+    if (!validDocument(document) || !customerName || customerName.length > 60 || !phone ||
+      !billingIdentityMatches(lockedTarget, {
+        document_last4: document.slice(-4),
+        name: customerName,
+        phone_last4: phone.slice(-4),
+      })) {
+      return { status: 409, body: { ok: false, error: "Dados do cliente não correspondem à assinatura; nenhuma fatura criada" } };
+    }
+    if (lockedReviewRecovery) {
+      const restored = await consultar1(
+        `update public.cora_billing_subscriptions
+            set status = 'enabled', last_error_code = null, last_checked_at = null
+          where id = $1
+            and status = 'review'
+            and last_error_code = 'customer_identity_changed'
+            and contract_confirmed_at is not null
+            and first_due_date = $2
+          returning id`,
+        [target.id, today],
+      );
+      if (!restored) {
+        return { status: 409, body: { ok: false, error: "Não foi possível restaurar somente esta assinatura" } };
+      }
+    }
     const subscription = await consultar1(
       `select id, customer_username, customer_name_snapshot, customer_document_last4,
-              customer_phone_last4, first_due_date, status
+              customer_phone_last4, first_due_date::text as first_due_date, status
          from public.cora_billing_subscriptions
         where id = $1 and status = 'enabled'`,
       [target.id],
@@ -977,7 +1029,7 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
       true,
     );
     const invoice = await consultar1(
-      `select due_date, amount_cents, status, send_status, last_error_code
+      `select due_date::text as due_date, amount_cents, status, send_status, last_error_code
          from public.cora_billing_invoices
         where subscription_id = $1 and cycle = 0`,
       [subscription.id],
@@ -989,7 +1041,7 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
       status: error ? 502 : 200,
       body: {
         ok: !error,
-        restored_subscriptions: restored.restored,
+        restored_subscriptions: lockedReviewRecovery ? 1 : 0,
         invoice: {
           due_date: String(invoice.due_date),
           amount_cents: Number(invoice.amount_cents),
@@ -1039,8 +1091,7 @@ async function runBilling() {
     const whatsappConfig = await obterConfig();
     const rows = await consultar(
       `select id, customer_username, customer_name_snapshot, customer_document_last4,
-              customer_phone_last4,
-              first_due_date, status
+              customer_phone_last4, first_due_date::text as first_due_date, status
          from public.cora_billing_subscriptions
         where status = 'enabled'
         order by last_checked_at nulls first, created_at

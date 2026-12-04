@@ -163,15 +163,25 @@ O vencimento inicial mais próximo é 04/12/2026; a agenda seguinte é às 06:00
 quando a data de emissão corresponder ao vencimento configurado, desde que cliente, Cora e WhatsApp
 continuem válidos.
 
+Atualização de 04/12/2026: uma cobrança Pix de R$ 30,00 com vencimento em 04/12 foi criada e enviada
+pela recuperação individual; o registro ficou com fatura aberta, Pix salvo e envio aceito pelo
+WhatsApp. A aceitação do provedor não confirma leitura. As outras duas assinaturas que foram postas
+em revisão permanecem sem reativação ou faturas, aguardando conferência separada.
+
 Na execução de 03/12/2026, as três inscrições confirmadas foram marcadas incorretamente para revisão:
 `runBilling` não carregava `customer_phone_last4` na consulta das assinaturas, então a comparação de
 identidade sempre falhava. A consulta agora inclui esse snapshot e a comparação tem teste para o
-campo ausente. Na aba Cora, a ação de recuperação `recover_same_day_invoice` exige sessão autenticada
-do painel (ou o token interno do job), revalida CPF, nome, telefone e contrato, restaura somente
-assinaturas sem divergência cujo vencimento não passou e, para o vencimento de hoje, cria e envia
-somente o ciclo selecionado se ainda não existe fatura. Ela usa o lock global, exige Cora/WhatsApp
-prontos e mantém a regra normal de não emitir faturas retroativas; nenhum outro cliente recebe
-cobrança por essa ação.
+campo ausente. Também houve uma falha de fluxo ao retomar a fatura: o driver entregava campos
+PostgreSQL `date` como objetos JavaScript, o que impedia a comparação e a emissão. As datas agora
+são convertidas para texto ISO nas consultas de agendamento e recuperação.
+
+Na aba Cora, a ação de recuperação `recover_same_day_invoice` exige sessão autenticada do painel
+(ou o token interno do job), revalida CPF, nome, telefone e contrato, e só restaura a assinatura
+solicitada quando não há divergência e o vencimento é hoje. Cria o ciclo Pix apenas quando ainda
+não existe fatura; também pode retomar com segurança um ciclo de hoje já gravado, ainda sem ID Cora,
+ou uma fatura Pix aberta cuja notificação não foi enviada. O lock global, a verificação de estado
+sob o lock e a chave de idempotência da fatura evitam duplicidade. A recuperação exige Cora/WhatsApp
+prontos e não permite emissão retroativa nem processa outros clientes.
 
 O token é **sempre** `sbp_...` (o da sua conta, em Account → API Tokens). As chaves da tela
 Settings → API Keys do projeto (`sb_publishable_...` e `sb_secret_...`) não servem aqui: elas

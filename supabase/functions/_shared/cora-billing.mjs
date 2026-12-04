@@ -101,6 +101,11 @@ export function billingIssueDate(today, daysBefore) {
     .slice(0, 10);
 }
 
+export function invoiceIssueDate(today, daysBefore, dueDate, allowSameDayIssue = false) {
+  const scheduledDate = billingIssueDate(today, daysBefore);
+  return allowSameDayIssue && dueDate === today ? today : scheduledDate;
+}
+
 export function nextFutureDueDate(anchorDate, today, daysBefore) {
   if (!validDate(anchorDate)) throw new Error("Invalid due-date anchor");
   const earliest = billingIssueDate(today, daysBefore);
