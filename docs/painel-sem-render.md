@@ -168,6 +168,13 @@ pela recuperação individual; o registro ficou com fatura aberta, Pix salvo e e
 WhatsApp. A aceitação do provedor não confirma leitura. As outras duas assinaturas que foram postas
 em revisão permanecem sem reativação ou faturas, aguardando conferência separada.
 
+Atualização de 04/12/2026: os próximos envios Pix passam a usar duas mensagens separadas: primeiro
+os detalhes da cobrança e depois somente o código EMV, para facilitar copiar e colar. Os dois IDs
+de mensagem e horários ficam registrados separadamente; falhas parciais vão para revisão e não
+serão reenviadas automaticamente. A ação administrativa `send_pix_separately` pode reenviar uma
+cobrança Pix aberta já enviada, somente após confirmar na Cora que ela continua aberta e sem
+pagamento.
+
 Na execução de 03/12/2026, as três inscrições confirmadas foram marcadas incorretamente para revisão:
 `runBilling` não carregava `customer_phone_last4` na consulta das assinaturas, então a comparação de
 identidade sempre falhava. A consulta agora inclui esse snapshot e a comparação tem teste para o

@@ -150,6 +150,34 @@ export function pixCopyPasteFromInvoice(invoice) {
   return emv;
 }
 
+export function pixInvoiceMessages(invoice, customerName, pixCopyPaste) {
+  const name = String(customerName || "").trim();
+  const amountCents = Number(invoice?.amount_cents);
+  const dueDate = String(invoice?.due_date || "");
+  const pix = String(pixCopyPaste || "").trim();
+  if (!name || !validBillingAmount(amountCents) || !validDate(dueDate) || !pix) {
+    throw new Error("Invalid Pix invoice message data");
+  }
+  const amount = (amountCents / 100).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
+  const formattedDueDate = dueDate.split("-").reverse().join("/");
+  return {
+    details: `*2PEER — cobrança Pix disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${formattedDueDate}\n\nPague pelo Pix copiando e colando o código que enviarei em outra mensagem. Confira o favorecido e o valor antes de confirmar.`,
+    pixCopyPaste: pix,
+  };
+}
+
+export function verifiedOpenPixInvoice(invoice, remote) {
+  return remote?.id === invoice?.cora_invoice_id &&
+    remote?.code === invoice?.id &&
+    remote?.status === "OPEN" &&
+    Number(remote?.total_amount) === Number(invoice?.amount_cents) &&
+    Number(remote?.total_paid) === 0 &&
+    remote?.payment_terms?.due_date === invoice?.due_date;
+}
+
 export function nextCycle(subscription, invoices, today, daysBefore = 1) {
   if (subscription.status !== "enabled") return null;
   const issueDate = billingIssueDate(today, daysBefore);

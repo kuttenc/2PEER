@@ -10,10 +10,12 @@ import {
   normalizeCoraCredentials,
   normalizeCustomerName,
   normalizeCpf,
+  pixInvoiceMessages,
   saoPauloDay,
   validBillingAmount,
   validDate,
   validDocument,
+  verifiedOpenPixInvoice,
   verifiedPaid,
 } from "../_shared/cora-billing.mjs";
 import { consultar, consultar1, igual } from "../peixeiro/db.ts";
@@ -224,7 +226,8 @@ async function listBilling() {
     consultar(
       `select i.id, i.subscription_id, s.customer_username, s.customer_name_snapshot,
               i.cycle, i.due_date::text as due_date, i.amount_cents, i.status, i.send_status,
-              i.boleto_url, i.pix_copy_paste, i.sent_at, i.last_error_code
+              i.boleto_url, i.pix_copy_paste, i.sent_at, i.last_error_code,
+              i.whatsapp_details_message_id, i.whatsapp_pix_message_id
          from public.cora_billing_invoices i
          join public.cora_billing_subscriptions s on s.id = i.subscription_id
         order by i.created_at desc
@@ -634,6 +637,78 @@ async function markInvoiceForReview(id: string, errorCode: string) {
   );
 }
 
+async function sendPixAsSeparateMessages(
+  invoice: Record<string, unknown>,
+  customerName: string,
+  phone: string,
+  config: Awaited<ReturnType<typeof obterConfig>>,
+): Promise<string | null> {
+  const messages = pixInvoiceMessages(invoice, customerName, String(invoice.pix_copy_paste || ""));
+  const detailsSent = await enviarTexto(config, phone, messages.details);
+  const detailsMessageId = String(detailsSent.response?.idMessage || "");
+  if (!detailsSent.ok || detailsSent.simulado || !detailsMessageId) {
+    const error = detailsSent.error === "bloqueado" ? "recipient_blocked" : "whatsapp_delivery_unconfirmed";
+    await consultar(
+      `update public.cora_billing_invoices
+          set send_status = 'review', last_error_code = $2
+        where id = $1 and send_status = 'sending'`,
+      [invoice.id, error],
+    );
+    return error;
+  }
+
+  const storedDetails = await consultar1(
+    `update public.cora_billing_invoices
+        set whatsapp_details_message_id = $2, details_sent_at = now()
+      where id = $1 and send_status = 'sending'
+        and whatsapp_details_message_id is null
+      returning id`,
+    [invoice.id, detailsMessageId],
+  );
+  if (!storedDetails) {
+    await consultar(
+      `update public.cora_billing_invoices
+          set send_status = 'review', last_error_code = 'delivery_state_conflict'
+        where id = $1 and send_status = 'sending'`,
+      [invoice.id],
+    );
+    return "delivery_state_conflict";
+  }
+
+  const pixSent = await enviarTexto(config, phone, messages.pixCopyPaste);
+  const pixMessageId = String(pixSent.response?.idMessage || "");
+  if (!pixSent.ok || pixSent.simulado || !pixMessageId) {
+    const error = pixSent.error === "bloqueado" ? "recipient_blocked" : "whatsapp_delivery_unconfirmed";
+    await consultar(
+      `update public.cora_billing_invoices
+          set send_status = 'review', last_error_code = $2
+        where id = $1 and send_status = 'sending'`,
+      [invoice.id, error],
+    );
+    return error;
+  }
+
+  const storedPix = await consultar1(
+    `update public.cora_billing_invoices
+        set whatsapp_pix_message_id = $2, pix_sent_at = now(),
+            send_status = 'sent', sent_at = now(), last_error_code = null
+      where id = $1 and send_status = 'sending'
+        and whatsapp_pix_message_id is null
+      returning id`,
+    [invoice.id, pixMessageId],
+  );
+  if (!storedPix) {
+    await consultar(
+      `update public.cora_billing_invoices
+          set send_status = 'review', last_error_code = 'delivery_state_conflict'
+        where id = $1 and send_status = 'sending'`,
+      [invoice.id],
+    );
+    return "delivery_state_conflict";
+  }
+  return null;
+}
+
 async function notifyInvoice(
   invoice: Record<string, unknown>,
   subscription: Record<string, unknown>,
@@ -662,15 +737,22 @@ async function notifyInvoice(
     return "delivery_data_invalid";
   }
 
+  if (pixCopyPaste && config) {
+    return await sendPixAsSeparateMessages(
+      invoice,
+      String(subscription.customer_name_snapshot || ""),
+      phone,
+      config,
+    );
+  }
+
   const amount = (Number(invoice.amount_cents) / 100).toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
   });
   const dueDate = String(invoice.due_date).split("-").reverse().join("/");
   const name = String(subscription.customer_name_snapshot || "");
-  const message = pixCopyPaste
-    ? `*2PEER — cobrança Pix disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nPague pelo Pix copiando e colando o código abaixo no aplicativo do seu banco. Confira o favorecido e o valor antes de confirmar.\n\nPix Copia e Cola:\n${pixCopyPaste}`
-    : `*2PEER — boleto disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nAcesse e pague seu boleto: ${boletoUrl}`;
+  const message = `*2PEER — boleto disponível*\nOlá, ${name}.\nValor: ${amount}\nVencimento: ${dueDate}\n\nAcesse e pague seu boleto: ${boletoUrl}`;
   const sent = await enviarTexto(config, phone, message);
   const messageId = String(sent.response?.idMessage || "");
   if (sent.ok && !sent.simulado && messageId) {
@@ -1062,6 +1144,117 @@ async function recoverSameDayInvoice(body: Record<string, unknown>) {
   }
 }
 
+async function resendPixSeparately(body: Record<string, unknown>) {
+  const invoiceId = String(body.invoice_id || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(invoiceId)) {
+    return { status: 400, body: { ok: false, error: "Fatura inválida" } };
+  }
+  if (modoTeste()) {
+    return { status: 409, body: { ok: false, error: "Reenvio bloqueado em modo de teste" } };
+  }
+
+  const lockOwner = crypto.randomUUID();
+  const lock = await consultar1(
+    `update public.cora_billing_lock
+        set owner = $1, locked_until = now() + interval '15 minutes'
+      where id = true and locked_until < now()
+      returning owner`,
+    [lockOwner],
+  );
+  if (!lock) return { status: 409, body: { ok: false, error: "Há outro processamento Cora em andamento" } };
+
+  let cora: Awaited<ReturnType<typeof coraClient>> | null = null;
+  try {
+    const invoice = await consultar1(
+      `select i.id, i.subscription_id, i.due_date::text as due_date, i.amount_cents,
+              i.status, i.send_status, i.cora_invoice_id, i.pix_copy_paste,
+              i.whatsapp_details_message_id, i.whatsapp_pix_message_id,
+              s.customer_username, s.customer_name_snapshot, s.customer_document_last4,
+              s.customer_phone_last4, s.status as subscription_status
+         from public.cora_billing_invoices i
+         join public.cora_billing_subscriptions s on s.id = i.subscription_id
+        where i.id = $1`,
+      [invoiceId],
+    );
+    if (!invoice || invoice.status !== "open" || invoice.send_status !== "sent" ||
+      invoice.subscription_status !== "enabled" || !invoice.cora_invoice_id ||
+      !String(invoice.pix_copy_paste || "").trim() ||
+      invoice.whatsapp_details_message_id || invoice.whatsapp_pix_message_id ||
+      String(invoice.due_date) < saoPauloDay()) {
+      return { status: 409, body: { ok: false, error: "A fatura não está elegível para envio separado" } };
+    }
+
+    const customer = await consultar1(
+      `select c.cpf, c.nome, m.telefone, m.notes, m.status as client_status
+         from public.cliente_pix c
+         join public.mc_linhas m on m.username = c.usuario
+        where c.usuario = $1`,
+      [invoice.customer_username],
+    );
+    if (!customer || Number(customer.client_status) !== 1) {
+      return { status: 409, body: { ok: false, error: "Cadastro do cliente inválido; nenhuma mensagem enviada" } };
+    }
+    const document = digits(customer.cpf);
+    const customerName = nomeAproveitavel(String(customer.nome || "")) ||
+      nomeAproveitavel(String(customer.notes || ""));
+    const phone = validPhone(customer.telefone);
+    if (!validDocument(document) || !customerName || !phone ||
+      !billingIdentityMatches(invoice, {
+        document_last4: document.slice(-4),
+        name: customerName,
+        phone_last4: phone.slice(-4),
+      })) {
+      return { status: 409, body: { ok: false, error: "Identidade do cliente não confere; nenhuma mensagem enviada" } };
+    }
+
+    cora = await coraClient(await customCoraCredentials());
+    const remote = await cora.request(
+      `/v2/invoices/${encodeURIComponent(String(invoice.cora_invoice_id))}`,
+    );
+    if (!verifiedOpenPixInvoice(invoice, remote) ||
+      pixCopyPasteFromInvoice(remote) !== String(invoice.pix_copy_paste).trim()) {
+      return { status: 409, body: { ok: false, error: "A Cora não confirma que esta fatura está aberta e sem pagamento" } };
+    }
+
+    const claimed = await consultar1(
+      `update public.cora_billing_invoices
+          set send_status = 'sending'
+        where id = $1 and status = 'open' and send_status = 'sent'
+          and whatsapp_details_message_id is null and whatsapp_pix_message_id is null
+        returning id`,
+      [invoiceId],
+    );
+    if (!claimed) {
+      return { status: 409, body: { ok: false, error: "O estado da fatura mudou; nenhuma mensagem enviada" } };
+    }
+
+    const config = await obterConfig();
+    const error = !config
+      ? "delivery_data_invalid"
+      : await sendPixAsSeparateMessages(invoice, String(invoice.customer_name_snapshot), phone, config);
+    if (error) {
+      if (!config) {
+        await consultar(
+          `update public.cora_billing_invoices
+              set send_status = 'review', last_error_code = $2
+            where id = $1 and send_status = 'sending'`,
+          [invoiceId, error],
+        );
+      }
+      return { status: 502, body: { ok: false, error: "Envio incompleto ou não confirmado; não tente reenviar automaticamente" } };
+    }
+    return { status: 200, body: { ok: true, invoice_status: "open", send_status: "sent", messages_sent: 2 } };
+  } finally {
+    cora?.close();
+    await consultar(
+      `update public.cora_billing_lock
+          set owner = null, locked_until = '-infinity'
+        where id = true and owner = $1`,
+      [lockOwner],
+    );
+  }
+}
+
 async function runBilling() {
   const config = await settings();
   if (!config.provider_enabled || !config.auto_send_enabled || !config.amount_configured) {
@@ -1147,6 +1340,7 @@ async function dispatch(body: Record<string, unknown>, confirmedBy: "painel" | "
   if (action === "list") return await listBilling();
   if (action === "subscribe") return await subscribe(body, confirmedBy);
   if (action === "recover_same_day_invoice") return await recoverSameDayInvoice(body);
+  if (action === "send_pix_separately") return await resendPixSeparately(body);
   if (action === "cancel") return await cancelSubscription(body);
   if (action === "run") return { status: 200, body: await runBilling() };
   return { status: 404, body: { ok: false, error: "Ação inexistente" } };
@@ -1185,6 +1379,7 @@ Deno.serve(async (request: Request) => {
   const isJob = Boolean(jobToken && igual(jobToken, suppliedJobToken));
   const isOperatorEnrollment = action === "subscribe" && isJob;
   const isOperatorRecovery = action === "recover_same_day_invoice" && isJob;
+  const isOperatorPixResend = action === "send_pix_separately" && isJob;
   if (action === "run" && isJob) {
     try {
       const result = await runBilling();
@@ -1199,6 +1394,14 @@ Deno.serve(async (request: Request) => {
       return response(result.body, result.status, origin);
     } catch {
       return response({ ok: false, error: "Falha na recuperação; confira o estado da fatura antes de tentar novamente" }, 500, origin);
+    }
+    if (isOperatorPixResend) {
+      try {
+        const result = await resendPixSeparately(body);
+        return response(result.body, result.status, origin);
+      } catch {
+        return response({ ok: false, error: "Falha no reenvio; confira o status antes de tentar novamente" }, 500, origin);
+      }
     }
   }
   if (

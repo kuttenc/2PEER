@@ -485,6 +485,27 @@
       } else {
         acao.textContent = texto(item.last_error_code || "—");
       }
+      if (item.status === "open" && item.send_status === "sent" && item.pix_copy_paste &&
+        !item.whatsapp_details_message_id && !item.whatsapp_pix_message_id) {
+        var enviarSeparado = criar("button", "segundo", "Enviar Pix separado");
+        enviarSeparado.type = "button";
+        enviarSeparado.addEventListener("click", function () {
+          if (!window.confirm(
+            "Enviar os detalhes da cobrança e, em outra mensagem, somente o código Pix Copia e Cola? " +
+            "Nenhuma nova cobrança será criada. A fatura será conferida na Cora antes do envio.",
+          )) return;
+          enviarSeparado.disabled = true;
+          chamarCora("send_pix_separately", { invoice_id: item.id }, 90).then(function (resposta) {
+            if (!resposta.ok) {
+              enviarSeparado.disabled = false;
+              coraEstado(resposta.error || "Envio não confirmado; confira a cobrança antes de tentar novamente.", true);
+              return;
+            }
+            carregarListaCora("Detalhes e código Pix enviados em mensagens separadas.");
+          });
+        });
+        acao.appendChild(enviarSeparado);
+      }
       linha.appendChild(acao);
       corpo.appendChild(linha);
     });

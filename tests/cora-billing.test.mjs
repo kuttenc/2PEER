@@ -7,6 +7,7 @@ import {
   normalizeCoraCredentials,
   normalizeCustomerName,
   pixCopyPasteFromInvoice,
+  pixInvoiceMessages,
   pixInvoicePayload,
   cycleDate,
   nextCycle,
@@ -16,6 +17,7 @@ import {
   validBillingAmount,
   validDate,
   validDocument,
+  verifiedOpenPixInvoice,
   verifiedPaid,
 } from "../supabase/functions/_shared/cora-billing.mjs";
 
@@ -169,6 +171,23 @@ test("Pix invoice response must include a copy-and-paste code", () => {
   assert.throws(() => pixCopyPasteFromInvoice({}), /Copia e Cola/);
 });
 
+test("Pix payment code is isolated from invoice details for easy copying", () => {
+  const messages = pixInvoiceMessages(
+    { amount_cents: 3000, due_date: "2026-12-05" },
+    "Cliente de teste",
+    " 000201pix-code ",
+  );
+  assert.equal(messages.pixCopyPaste, "000201pix-code");
+  assert.match(messages.details, /Valor: R\$ 30,00/);
+  assert.match(messages.details, /Vencimento: 05\/12\/2026/);
+  assert.doesNotMatch(messages.details, /000201pix-code/);
+  assert.throws(() => pixInvoiceMessages(
+    { amount_cents: 3000, due_date: "2026-02-30" },
+    "Cliente de teste",
+    "000201pix-code",
+  ));
+});
+
 test("payment status must match the Cora invoice, reference, amount, and total paid", () => {
   const invoice = { id: "local", cora_invoice_id: "cora", amount_cents: 11900 };
   const remote = {
@@ -187,6 +206,34 @@ test("payment status must match the Cora invoice, reference, amount, and total p
     { total_paid: 100 },
   ]) {
     assert.equal(verifiedPaid(invoice, { ...remote, ...changes }), false);
+  }
+});
+
+test("separated Pix resend requires the same unpaid open Cora invoice", () => {
+  const invoice = {
+    id: "local",
+    cora_invoice_id: "cora",
+    amount_cents: 3000,
+    due_date: "2026-12-05",
+  };
+  const remote = {
+    id: "cora",
+    code: "local",
+    status: "OPEN",
+    total_amount: 3000,
+    total_paid: 0,
+    payment_terms: { due_date: "2026-12-05" },
+  };
+  assert.equal(verifiedOpenPixInvoice(invoice, remote), true);
+  for (const changes of [
+    { id: "wrong" },
+    { code: "wrong" },
+    { status: "PAID" },
+    { total_amount: 1 },
+    { total_paid: 3000 },
+    { payment_terms: { due_date: "2026-12-06" } },
+  ]) {
+    assert.equal(verifiedOpenPixInvoice(invoice, { ...remote, ...changes }), false);
   }
 });
 
